@@ -2470,3 +2470,125 @@ td small {
   font-size: 0.62rem;
   color: #a45a36;
 }
+
+.notification-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.notice-link-label {
+  display: none;
+}
+.notice-count {
+  background: var(--orange);
+  color: white;
+  border-radius: 99px;
+  padding: 1px 6px;
+  font-size: 0.65rem;
+  min-width: 19px;
+  text-align: center;
+}
+.notification-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0;
+  padding: 15px 18px;
+  border: 1px solid #dfd0ae;
+  border-radius: 10px;
+  background: #f5efdb;
+  font-size: 0.82rem;
+}
+.notification-banner strong {
+  margin-left: auto;
+  font-size: 0.75rem;
+}
+.notice-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 22px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+.inbox-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 25px;
+}
+.inbox-notice.unread {
+  border-left: 4px solid var(--orange);
+}
+.inbox-notice h2 {
+  font-size: 1.4rem;
+  margin: 12px 0;
+}
+.inbox-notice p {
+  font-size: 0.9rem;
+  line-height: 1.8;
+  max-width: 750px;
+}
+.inbox-notice small {
+  display: block;
+  margin-top: 16px;
+  color: var(--muted);
+}
+.inbox-notice .text-button {
+  flex-shrink: 0;
+}
+.event-management-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.event-management-row .manage-item {
+  flex: 1;
+  min-width: 0;
+}
+.delete-event-button {
+  color: #ac4a3c;
+  flex-shrink: 0;
+}
+.event-delete-confirm {
+  border-color: #dfbfb4;
+  margin: 20px 0;
+}
+.event-delete-confirm h2 {
+  font-size: 1.5rem;
+  margin-bottom: 15px;
+}
+.event-delete-confirm p {
+  font-size: 0.88rem;
+  line-height: 1.8;
+}
+.event-delete-confirm > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+@media (max-width: 640px) {
+  .notice-link-label {
+    display: inline;
+  }
+  .notification-banner {
+    flex-wrap: wrap;
+  }
+  .notification-banner strong {
+    margin-left: 27px;
+  }
+  .inbox-notice {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .notice-toolbar {
+    align-items: start;
+  }
+}

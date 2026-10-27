@@ -36,6 +36,9 @@ async def reserve(db: AsyncSession, user_id: UUID, data: HoldIn) -> UUID:
         now = await db.scalar(select(func.clock_timestamp()))
         if show.starts_at <= now:
             raise AppError(409, "show_closed", "Reservations are closed for this show.")
+        event = await db.get(Event, show.event_id, populate_existing=True)
+        if not event.published or (event.expires_at and event.expires_at <= now):
+            raise AppError(409, "event_expired", "This event is no longer taking reservations.")
         prior_ids = {seat.hold_id for seat in seats if seat.hold_id}
         active = set(
             (
@@ -51,7 +54,11 @@ async def reserve(db: AsyncSession, user_id: UUID, data: HoldIn) -> UUID:
         hold = Hold(
             user_id=user_id,
             show_id=show.id,
-            expires_at=min(now + timedelta(seconds=get_settings().hold_seconds), show.starts_at),
+            expires_at=min(
+                now + timedelta(seconds=get_settings().hold_seconds),
+                show.starts_at,
+                event.expires_at or show.starts_at,
+            ),
             total_amount=sum(seat.price for seat in seats),
         )
         db.add(hold)

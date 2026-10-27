@@ -8,7 +8,7 @@ import {
   Pencil,
   Plus,
   Ticket,
-  Users,
+  Trash2,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -58,6 +58,7 @@ export default function Admin() {
     [editVenue, setEditVenue] = useState<Venue | null>(null),
     [editShow, setEditShow] = useState<Show | null>(null)
   const [bookingPage, setBookingPage] = useState(1)
+  const [deleteTarget, setDeleteTarget] = useState<Event | null>(null)
   const reload = useCallback(async () => {
     const [s, e, v, b, sh] = await Promise.all([
       api.analytics(),
@@ -89,6 +90,25 @@ export default function Admin() {
       await work()
       await reload()
       setSuccess(text)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function deleteSelectedEvent() {
+    if (!deleteTarget) return
+    setBusy(true)
+    setError('')
+    setSuccess('')
+    try {
+      const result = await api.deleteEvent(deleteTarget.id)
+      if (editEvent?.id === deleteTarget.id) setEditEvent(null)
+      setDeleteTarget(null)
+      await reload()
+      setSuccess(
+        `${result.event_title} deleted. ${result.bookings_removed} bookings removed; ${result.notified_customers} customers notified.`,
+      )
     } catch (e) {
       setError(message(e))
     } finally {
@@ -199,6 +219,28 @@ export default function Admin() {
       </div>
       <ErrorMessage>{error}</ErrorMessage>
       {success && <Success>{success}</Success>}
+      {deleteTarget && (
+        <section
+          className="panel event-delete-confirm"
+          role="alertdialog"
+          aria-labelledby="delete-event-title"
+        >
+          <h2 id="delete-event-title">Cancel and delete {deleteTarget.title}?</h2>
+          <p>
+            This permanently removes the event, its shows, holds, bookings and payment records.
+            Affected customers will receive a notice asking them to contact the admin, with an
+            apology for the inconvenience.
+          </p>
+          <div>
+            <button className="btn danger" disabled={busy} onClick={deleteSelectedEvent}>
+              {busy ? 'Deleting…' : 'Yes, cancel & delete event'}
+            </button>
+            <button className="btn secondary" disabled={busy} onClick={() => setDeleteTarget(null)}>
+              Keep event
+            </button>
+          </div>
+        </section>
+      )}
       {loading ? (
         <Loading />
       ) : (
@@ -214,14 +256,14 @@ export default function Admin() {
                   },
                   { label: 'Active tickets', value: stats.tickets_booked, icon: Ticket },
                   {
-                    label: 'Gross simulated revenue',
+                    label: 'Current booking revenue',
                     value: money(stats.gross_revenue),
                     icon: IndianRupee,
                   },
                   {
-                    label: 'After simulated refunds',
-                    value: money(stats.net_revenue),
-                    icon: Users,
+                    label: 'Available seats (shown shows)',
+                    value: stats.occupancy.reduce((sum, show) => sum + show.available, 0),
+                    icon: Ticket,
                   },
                 ].map((item) => (
                   <div className="stat-card panel" key={item.label}>
@@ -270,8 +312,8 @@ export default function Admin() {
                   </Empty>
                 )}
                 <p className="fine-print">
-                  Simulated refunds: {money(stats.refunds)}. Held seats are temporary and do not
-                  count toward revenue.
+                  Totals cover records currently in the database. Deleted bookings and events no
+                  longer contribute to revenue. Held seats do not count as sales.
                 </p>
               </section>
             </>
@@ -362,19 +404,25 @@ export default function Admin() {
                 <h2>Your events.</h2>
                 <div className="manage-list">
                   {events.map((event) => (
-                    <button
-                      className="manage-item"
-                      key={event.id}
-                      onClick={() => setEditEvent(event)}
-                    >
-                      <div>
-                        <strong>{event.title}</strong>
-                        <small>
-                          {event.category} · {event.published ? 'Published' : 'Hidden'}
-                        </small>
-                      </div>
-                      <Pencil size={17} />
-                    </button>
+                    <div className="event-management-row" key={event.id}>
+                      <button className="manage-item" onClick={() => setEditEvent(event)}>
+                        <div>
+                          <strong>{event.title}</strong>
+                          <small>
+                            {event.category} · {event.published ? 'Published' : 'Hidden'}
+                          </small>
+                        </div>
+                        <Pencil size={17} />
+                      </button>
+                      <button
+                        className="icon-button delete-event-button"
+                        aria-label={`Delete ${event.title}`}
+                        disabled={busy}
+                        onClick={() => setDeleteTarget(event)}
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
                   ))}
                 </div>
               </section>

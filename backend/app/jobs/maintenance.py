@@ -8,6 +8,7 @@ from app.db.session import SessionLocal, engine
 from app.models import Session
 from app.services.generator import expire_events, generator_tick
 from app.services.reservations import expire_holds
+from app.services.removals import purge_cancelled_bookings
 
 logger = logging.getLogger("ticketflow.maintenance")
 
@@ -18,6 +19,7 @@ async def run(once=False):
             try:
                 async with SessionLocal() as db:
                     holds = await expire_holds(db)
+                    await purge_cancelled_bookings(db)
                     events = await expire_events(db)
                     generated = await generator_tick(db)
                     async with db.begin():

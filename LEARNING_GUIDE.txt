@@ -19,6 +19,7 @@ CONTENTS
  11. Development notes and troubleshooting
  12. Scope and next steps
  13. Event creation, automatic additions and expiry
+ 14. Permanent deletion and the notification inbox
 
 
 1. RUNNING THE PROJECT
@@ -161,39 +162,38 @@ is needed to run TicketFlow.
 4. THE DATABASE AND ITS RULES
 -----------------------------
 
-An event is what you attend. A show is one scheduled performance at a
-venue. A seat is a physical position at that venue.
-
-The same physical seat can be free on Friday and sold on Saturday. That
-is why show_seats stores availability and price for a particular show.
+An event describes the experience. A show schedules it at a venue. A seat
+is a physical position there, and show_seats owns its availability and
+price for one performance. Friday and Saturday have independent inventory.
 
   users -> sessions
   users -> holds -> hold_seats -> show_seats
   users -> bookings -> booking_seats -> show_seats
   holds -> payments
   events -> shows <- venues -> seats
+  users -> notifications
 
-show_seats is current inventory. hold_seats and booking_seats preserve
-historical associations and price snapshots. Cancellation sets released_at
-on booking-seat records instead of deleting them.
+The association tables record seats and price snapshots for existing
+holds/bookings. The current deletion policy removes them when a customer
+cancels a booking or an event is deleted. Notifications keep only the
+customer-facing message, without a foreign key to the deleted event.
 
-The key index is:
-
+The partial unique index still enforces:
   UNIQUE (inventory_id) WHERE released_at IS NULL
 
-It allows historical sales of a seat but only one active sale. Other
-constraints enforce one inventory row per show/seat, one booking per hold
-and one payment result per user/idempotency-key pair.
+It protects active sales. The released_at and cancelled/refund columns
+remain compatible with older rows; maintenance purges those old cancelled
+bookings. New customer cancellations delete their records outright.
 
-Composite foreign keys keep seat venues and hold/booking show IDs aligned.
-A check stops an inventory row pointing to both a hold and a booking.
+Other constraints enforce one inventory row per show/seat, one booking
+per hold and one payment result per user/idempotency-key pair. Composite
+foreign keys align venues and show IDs. A check stops inventory pointing
+to a hold and booking at the same time.
 
-The service must still perform the whole transition correctly. Constraints
-are a final safety net, not a substitute for the business workflow.
-
-Amounts are integer paise: 45000 means 450 rupees. Backend totals do not
-use float. Timestamps are UTC; the browser displays local time. Discovery
-filters use UTC calendar dates, as documented next to that control.
+Services must perform complete transitions. Constraints are a safety net,
+not a substitute for the workflow. Money uses integer paise: 45000 means
+450 rupees. Timestamps use UTC; the browser displays local time. Discovery
+filters use UTC calendar dates.
 
 
 5. A RESERVATION, STEP BY STEP
@@ -240,39 +240,51 @@ workflow that modifies seat ownership.
 6. EXPIRATION, CHECKOUT AND CANCELLATION
 ---------------------------------------
 
-  active hold --deadline reached--> expired
-  active hold --successful payment--> confirmed hold + booking
-  active hold --failed payment--> active until original deadline
-  confirmed booking --eligible cancellation--> cancelled + refund
+  active hold --deadline reached--> expired hold, seats reusable
+  active hold --success--> confirmed hold + booking
+  active hold --failure--> active until its original deadline
+  confirmed booking --eligible cancellation--> seats free + records deleted
+  event --admin deletion or expiry--> event graph deleted + customer notice
 
-An active row past its deadline is expired for business purposes, even
-before cleanup changes its status. Reservation may replace that expired
-inventory pointer. Cleanup only releases seats still pointing to the
-expired holds it is processing, so it cannot erase a replacement hold.
+An active hold past its deadline is expired before cleanup changes its
+status. A reservation may replace that stale pointer. Hold cleanup only
+releases seats still pointing to its expired holds, never a replacement.
 
-Successful checkout creates the booking and seat history, updates current
-inventory and marks the hold confirmed in one transaction. Failed payment
-creates an attempt record with no booking.
+Checkout creates the booking, seat associations and payment, changes
+inventory ownership and confirms the hold in one transaction. A failed
+payment creates an attempt without a booking.
 
-The client sends Idempotency-Key. The server serializes requests for the
-user/key with a PostgreSQL advisory transaction lock before looking up a
-payment. A matching retry returns the original result. A different hold
-or outcome using the same key returns 409.
+Idempotency-Key identifies one user's payment request. An advisory
+transaction lock serializes requests for the key before a payment row
+exists. Matching retries return the original result while it exists;
+a changed hold or outcome returns 409.
 
-Imagine the server commits but its response is lost. Retrying the same
-key answers whether that attempt succeeded without creating another sale.
-The browser keeps the key after a network error. After a known failed
-result, another attempt uses a new key. A page reload does not preserve
-an in-flight key; hold state and booking history remain authoritative,
-and the backend still prevents a second booking for the hold.
+If a response is lost after commit, retrying the original key retrieves
+that result. The browser keeps the key after a network error. A known
+failed result allows another attempt with a new key. A page reload does
+not preserve the in-flight key, but the hold's unique booking constraint
+still prevents a second booking.
 
-Cancellation closes two hours before the show. It locks the booking and
-inventory, releases all seats, records the full simulated refund and keeps
-the booking in history. Repeating cancellation does not refund twice.
+Customer cancellation retains the two-hour cutoff. It locks show, hold,
+booking and inventory, returns a simulated refund receipt, then deletes
+the booking, seat associations, payment attempts and hold. A repeated
+request returns 404 because the booking is gone. Old payment keys cannot
+recreate the purchase: the hold itself has been removed.
 
-No real money moves. A real payment integration needs durable payment
-intents, gateway idempotency, verified webhooks and reconciliation. Never
-hold seat row locks while waiting for a slow external payment call.
+Admin event deletion also removes shows and their inventory. It first
+collects affected customers and stores their notices in the same
+transaction as deletion. Failure rolls everything back. Expiry uses this
+same removal path, with an expiry notice instead of an admin-cancellation
+notice. Expiry is explicit or follows the final scheduled show's end.
+
+Deleted records no longer contribute to booking history or revenue totals.
+This is an intentional change from the original history-retention design.
+It is suitable for this simulation's requested behaviour. A real payment
+system would need a separately designed audit and retention policy.
+
+No real money moves. Gateway integration would require durable intents,
+provider idempotency, verified webhooks and reconciliation. Never hold
+seat locks while waiting for an external payment call.
 
 
 7. AUTHENTICATION AND PERMISSIONS
@@ -316,8 +328,8 @@ Checkout.tsx calculates remaining time from the server response and a
 monotonic browser clock. The countdown is feedback; server time decides
 whether payment is allowed.
 
-Booking history is filtered and paginated in SQL. Cancelled records stay
-visible. The admin UI uses the same typed API functions for forms and
+Booking history is filtered and paginated in SQL. Cancelled records are
+removed. Open booking screens refresh so admin removals disappear too. The admin UI uses the same typed API functions for forms and
 aggregate reports. The first management views are bounded to 100 events
 and the latest 100 shows.
 
@@ -334,7 +346,7 @@ Read these under backend/tests/:
   test_auth_catalog.py: sessions, CSRF, permissions and discovery.
   test_venues_shows.py: layouts, independent inventory and schedules.
   test_reservations.py: 12-user contention, atomic holds and lazy expiry.
-  test_checkout.py: retries, failures, refunds and resale with history.
+  test_checkout.py: retries, failures, cancellation deletion and resale.
   test_admin_reliability.py: aggregates, ownership, unique index, expiry
     after a lock wait, opposite seat order, key reuse and history filters.
 
@@ -378,8 +390,8 @@ Experiments worth doing:
     Change outcome with that key and observe the 409 response.
 
   Cancel and resell
-    Cancel, then buy those seats again. Old booking_seats rows have
-    released_at values. New active ones do not.
+    Cancel, then buy those seats again. The original booking, payment,
+    hold and association rows should be gone. Only the new sale remains.
 
   Bypass the UI
     POST an event as a customer. It should return 403. Remove the CSRF
@@ -421,9 +433,10 @@ Be ready for these follow-ups:
   What if it crashes after commit but before responding?
     The original confirmation key retrieves the stored result.
 
-  Why keep inventory and historical associations?
-    One answers current availability; the others retain seat and price
-    history. The service updates them in the same transaction.
+  Why keep inventory and separate seat associations?
+    Inventory answers current availability; associations describe seats
+    and prices for existing holds/bookings. Both change atomically. The
+    current cancellation rule deletes the old transaction associations.
 
   Why no Redis?
     PostgreSQL owns the records and can coordinate this workload. There
@@ -540,8 +553,10 @@ The older expire_holds command still works for holds alone.
 
 A generated event expires at its show's end. Manual expiry is optional.
 The API filters expired events using database time, even when the worker
-is stopped. The worker later marks them unpublished. It does not delete
-bookings or payment history. Discovery refreshes every fifteen seconds.
+is stopped. The next worker pass deletes their shows, holds, bookings and
+payments, and leaves affected users a private notice. Discovery refreshes
+every fifteen seconds. Manually created events also expire when their
+final scheduled show has ended.
 
 Read these new parts:
   models/entities.py: Event expiry, managed venues, GeneratorSettings.
@@ -583,3 +598,44 @@ The original C-drive chat outputs and scratch files were moved into
 Use scripts/frontend.ps1 test or scripts/frontend.ps1 build to work with
 the included Node and pnpm tools. Use .venv/Scripts/python.exe -m pip for
 Python package management. No shared C-drive chat runtime is required.
+
+
+14. PERMANENT DELETION AND THE NOTIFICATION INBOX
+------------------------------------------------
+
+The current product rule is explicit: cancelled bookings and expired or
+admin-deleted events must disappear from PostgreSQL, not just the UI.
+
+Read services/removals.py for the deletion order. Inventory pointers are
+cleared first, association/payment rows are removed next, then parent
+bookings, holds, shows and events. Venues and physical seats stay because
+other events may use them. A released seat that was resold must never be
+cleared by cleanup of an older booking; updates match its current owner.
+
+The lock hierarchy matters. Checkout now acquires the show lock before
+its hold lock. Customer cancellation takes show, hold, booking and seat
+locks. Event deletion takes the event and exclusive show locks, then
+holds, bookings and inventory in sorted order. That prevents deletion
+holding a show while checkout holds a hold and waits for that same show.
+
+Notification messages have only a user foreign key. They snapshot the
+wording needed by the customer and survive deletion of the event. This
+is why the inbox can still explain what happened after the event and
+booking records are gone. It is not a hidden copy of the booking table.
+
+The API lives in api/notifications.py. It filters every request by the
+signed-in user and applies CSRF checks to read acknowledgements. The
+frontend provider polls for an unread count every ten seconds. The inbox
+has individual and mark-all-as-read controls.
+
+The admin's trash button opens a confirmation panel. The notice tells
+customers their event was cancelled, asks them to contact the admin for
+more information and apologises for the inconvenience. Confirmed buyers
+and active hold owners receive one notice each, even with multiple
+bookings. No external messaging service is required.
+
+Read tests/test_removals_notifications.py for deletion completeness,
+notice privacy, concurrent expiry workers, checkout/cancellation races,
+rollback after failure and safe cleanup of legacy cancelled bookings.
+The existing cancellation and generator tests now assert deletion rather
+than retained cancellation history.

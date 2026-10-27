@@ -29,7 +29,7 @@ async def test_analytics_counts_refunds_and_failed_attempts_once(client, catalog
     assert (await client.get("/api/admin/bookings")).json()["total"] == 1
     await client.post(f"/api/bookings/{booked['booking_id']}/cancel")
     stats = (await client.get("/api/admin/analytics")).json()
-    assert stats["gross_revenue"] == stats["refunds"] == 160000
+    assert stats["gross_revenue"] == stats["refunds"] == 0
     assert stats["net_revenue"] == stats["tickets_booked"] == 0
     assert stats["occupancy"][0]["available"] == 8
 
@@ -135,7 +135,7 @@ async def test_history_filtering_and_hidden_show_management(client, catalog):
     assert (await client.get("/api/bookings?period=upcoming")).json()["total"] == 1
     await client.post(f"/api/bookings/{booking}/cancel")
     assert (await client.get("/api/bookings?period=upcoming")).json()["total"] == 0
-    assert (await client.get("/api/bookings?period=past")).json()["total"] == 1
+    assert (await client.get("/api/bookings?period=past")).json()["total"] == 0
     await client.put(f"/api/events/{catalog['event']['id']}", json={**EVENT, "published": False})
     assert len((await client.get("/api/admin/shows")).json()) == 1
     assert (await client.get(f"/api/shows/{catalog['show']['id']}")).status_code == 200

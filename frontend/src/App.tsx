@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, Menu, Ticket, X } from 'lucide-react'
+import { ArrowUpRight, Bell, Menu, Ticket, X } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './lib/auth'
 import { message } from './lib/format'
@@ -12,6 +12,8 @@ import Checkout from './pages/Checkout'
 import Bookings, { BookingDetails } from './pages/Bookings'
 import Profile from './pages/Profile'
 import Admin from './pages/Admin'
+import Notifications from './pages/Notifications'
+import { useNotifications } from './lib/notifications'
 
 function Protected({ admin = false }: { admin?: boolean }) {
   const { user, loading } = useAuth(),
@@ -33,6 +35,7 @@ function Layout() {
     window.scrollTo(0, 0)
   }, [pathname])
   const { user, logout, error } = useAuth()
+  const { unread } = useNotifications()
   const [open, setOpen] = useState(false),
     [logoutError, setLogoutError] = useState('')
   return (
@@ -58,6 +61,17 @@ function Layout() {
               Discover
             </NavLink>
             {user && <NavLink to="/bookings">My bookings</NavLink>}
+            {user && (
+              <NavLink
+                to="/notifications"
+                className="notification-link"
+                aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
+              >
+                <Bell size={18} />
+                <span className="notice-link-label">Notifications</span>
+                {unread > 0 && <span className="notice-count">{unread}</span>}
+              </NavLink>
+            )}
             {user?.role === 'admin' && <NavLink to="/admin">Dashboard</NavLink>}
             <span className="nav-divider" />
             {user ? (
@@ -86,6 +100,15 @@ function Layout() {
       </header>
       <main className="site-main">
         <ErrorMessage>{error || logoutError}</ErrorMessage>
+        {user && unread > 0 && pathname !== '/notifications' && (
+          <Link className="notification-banner" to="/notifications">
+            <Bell size={17} />
+            <span>
+              {unread} unread {unread === 1 ? 'update' : 'updates'} about your events
+            </span>
+            <strong>View notices →</strong>
+          </Link>
+        )}
         <Outlet />
       </main>
       <footer className="site-footer">
@@ -117,6 +140,7 @@ export default function App() {
           <Route path="/bookings" element={<Bookings />} />
           <Route path="/bookings/:id" element={<BookingDetails />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/notifications" element={<Notifications />} />
         </Route>
         <Route element={<Protected admin />}>
           <Route path="/admin" element={<Admin />} />

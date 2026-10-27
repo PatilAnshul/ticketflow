@@ -146,3 +146,28 @@ export interface Analytics {
   net_revenue: number
   occupancy: Occupancy[]
 }
+
+export interface CancellationReceipt {
+  reference: string
+  refund_amount: number
+  message: string
+}
+export interface EventRemoval {
+  event_id: string
+  event_title: string
+  bookings_removed: number
+  holds_removed: number
+  notified_customers: number
+  message: string
+}
+export interface Notification {
+  id: string
+  kind: 'event_cancelled' | 'event_expired'
+  title: string
+  message: string
+  created_at: string
+  read_at: string | null
+}
+export interface NotificationPage extends Page<Notification> {
+  unread_count: number
+}

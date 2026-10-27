@@ -9,6 +9,7 @@ from app.db.session import get_db
 from app.repositories.reservations import hold_details
 from app.repositories.bookings import booking_page
 from app.schemas.booking import BookingOut, BookingPage, ConfirmIn, HoldIn, HoldOut, PaymentOut
+from app.schemas.notifications import CancellationOut
 from app.services.checkout import cancel, confirm
 from app.services.reservations import reserve
 
@@ -55,7 +56,6 @@ async def booking(booking_id: UUID, db: DB, account: Customer):
     return (await booking_page(db, user_id=account.id, booking_id=booking_id))["items"][0]
 
 
-@router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
+@router.post("/bookings/{booking_id}/cancel", response_model=CancellationOut)
 async def cancel_booking(booking_id: UUID, db: DB, account: Customer):
-    await cancel(db, account.id, booking_id)
-    return await booking(booking_id, db, account)
+    return await cancel(db, account.id, booking_id)

@@ -42,7 +42,12 @@ async def test_success_replay_and_cancellation(client, catalog):
     cancelled = await client.post(f"/api/bookings/{booking_id}/cancel")
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["refund_amount"] == 160000
-    assert (await client.post(f"/api/bookings/{booking_id}/cancel")).json() == cancelled.json()
+    assert (await client.post(f"/api/bookings/{booking_id}/cancel")).status_code == 404
+    assert (await client.get(f"/api/bookings/{booking_id}")).status_code == 404
+    assert (await client.get("/api/bookings")).json()["total"] == 0
+    async with SessionLocal() as db:
+        for model in (Booking, BookingSeat, Hold, Payment):
+            assert await db.scalar(select(func.count()).select_from(model)) == 0
     assert (await client.get(f"/api/shows/{catalog['show']['id']}/seats")).json()[0]["status"] == "available"
     new_hold = await make_hold(client, catalog)
     assert (await pay(client, new_hold, "new-payment-key")).status_code == 200
@@ -53,7 +58,7 @@ async def test_success_replay_and_cancellation(client, catalog):
             )
             == 2
         )
-        assert await db.scalar(select(func.count()).select_from(BookingSeat)) == 4
+        assert await db.scalar(select(func.count()).select_from(BookingSeat)) == 2
 
 
 async def test_failed_payment_is_recorded_and_can_retry(client, catalog):

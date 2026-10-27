@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, MapPin } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { dateTime, message, money } from '../lib/format'
 import { Empty, ErrorMessage, Loading, Poster } from '../components/ui'
 import type { Event, Show } from '../types'
@@ -13,21 +13,41 @@ export default function EventDetails() {
   const [error, setError] = useState('')
   useEffect(() => {
     let alive = true
-    Promise.all([api.event(id), api.shows(id)])
-      .then(([event, shows]) => {
-        if (alive) {
-          setEvent(event)
-          setShows(shows)
-        }
-      })
-      .catch((e) => {
-        if (alive) setError(message(e))
-      })
+    const load = () =>
+      Promise.all([api.event(id), api.shows(id)])
+        .then(([event, shows]) => {
+          if (alive) {
+            setEvent(event)
+            setShows(shows)
+            setError('')
+          }
+        })
+        .catch((e) => {
+          if (alive) {
+            setError(
+              e instanceof ApiError && e.status === 404
+                ? 'This event has ended or was cancelled.'
+                : message(e),
+            )
+            if (e instanceof ApiError && e.status === 404) setEvent(null)
+          }
+        })
+    void load()
+    const timer = setInterval(load, 15000)
     return () => {
+      clearInterval(timer)
       alive = false
     }
   }, [id])
-  if (error) return <ErrorMessage>{error}</ErrorMessage>
+  if (error)
+    return (
+      <div className="page">
+        <ErrorMessage>{error}</ErrorMessage>
+        <Link className="btn secondary" to="/">
+          Explore available events
+        </Link>
+      </div>
+    )
   if (!event) return <Loading />
   const available = shows.filter(
     (s) => s.status === 'scheduled' && new Date(s.starts_at) > new Date(),

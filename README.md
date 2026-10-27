@@ -69,7 +69,7 @@ Sign in as an administrator and choose **Dashboard → Create event**. Add its d
 
 **Dashboard → Generator** can add a random event immediately or turn automatic additions on/off. Set the interval, minimum lead time before a show and the maximum live generated events. Each pop-up gets a show, 40 seats, section prices and an expiry matching the show's end. Shared pop-up venues are scheduled without overlaps. Discovery refreshes every 15 seconds.
 
-The schedule is stored in PostgreSQL, so a restart preserves it. Maintenance checks every 10 seconds and creates at most one event per due pass, without a burst of missed events after downtime. When the live-event limit is reached, it waits for capacity. Expired listings leave discovery immediately by database-time filtering; housekeeping archives them later. Bookings, payments and seat history remain available.
+The schedule is stored in PostgreSQL, so a restart preserves it. Maintenance checks every 10 seconds and creates at most one event per due pass, without a burst of missed events after downtime. When the live-event limit is reached, it waits for capacity. Expired listings leave discovery immediately by database-time filtering. The next maintenance pass permanently removes the event, its shows, holds, bookings, seat associations and payments, while creating private notices for affected customers.
 
 New installations keep automatic generation off until enabled; the optional demo seed enables it. The generator uses local templates and randomness, with no AI or external API.
 
@@ -97,7 +97,7 @@ GitHub Actions is configured for the PostgreSQL suite, migration drift, frontend
 - A hold contains at most eight seats and succeeds for all of them or none.
 - Holds last five minutes by default, bounded by the show's start. Expired holds stop blocking seats immediately.
 - A failed simulated payment is recorded and leaves the hold active until expiry. Retrying that attempt uses its original key; another payment attempt uses a new key.
-- Cancel at least two hours before the show for a full simulated refund. Cancellation releases every seat in the booking. Repeated cancellation returns the same cancelled booking.
+- Cancel at least two hours before the show for a full simulated refund receipt. Cancellation releases the seats and permanently deletes the booking, its hold, seat associations and payment attempts. The deleted booking returns 404 on subsequent requests.
 - A venue represents one auditorium. Scheduling rejects overlaps. Layouts are fixed once shows exist; show dates and prices are fixed after the first reservation. Event duration is fixed once shows exist.
 - Hiding an event removes it from discovery and blocks new holds. Existing show links and bookings remain readable.
 - Money is integer paise in the API and database. The UI displays rupees. Timestamps are UTC; the UI displays local time. Discovery's date filter uses UTC calendar dates.
@@ -126,3 +126,15 @@ Start with [LEARNING_GUIDE.txt](LEARNING_GUIDE.txt) if you are learning the stac
 The prepared Windows copy includes Python, Node, pnpm and PostgreSQL under `.local/`, plus the backend environment and frontend dependencies. Start it with `scripts/start-local.ps1`; stop it with `scripts/stop-local.ps1`. Both use project-local paths. Run frontend commands with `scripts/frontend.ps1 test` or `scripts/frontend.ps1 build`. `START_HERE.txt` contains the local run guide.
 
 The original chat workspace was moved into `.transfer-backup/` as a recovery copy. It is not used by the application. All active source, guides, screenshots, database files and tools are in this project directory. Local tools, data and the backup remain outside Git.
+
+## Cancel bookings, delete events and read notices
+
+Customers can cancel eligible bookings from **My bookings → booking details**. Confirming cancellation releases the seats and removes the booking and related payment records from PostgreSQL. The confirmation receipt is returned once; cancelled bookings do not stay in history or contribute to current revenue totals. The original two-hour cutoff still applies to customer cancellations.
+
+Administrators can use the trash button beside an event in **Dashboard → Events**. A confirmation panel explains the permanent removal. Deletion removes that event's shows, inventory, holds, bookings and payments in one transaction. Each customer with a confirmed booking or active hold receives one in-app notice: the event was cancelled, contact the admin for more information, and sorry for the inconvenience. No external email or messaging service is used.
+
+Events expire at their explicit expiry time or when their final scheduled show has ended. Drafts with no shows and no expiry remain until an admin deletes them. Maintenance permanently removes expired events every ten seconds while the application is running. The read filters hide them immediately. Venues and their physical layouts remain reusable.
+
+**Notifications** has a private inbox, unread badge and mark-as-read controls. Notices keep their own message text and user ID, with no foreign key to a deleted event or booking. Booking screens and the inbox refresh every ten seconds; discovery and event detail refresh every fifteen seconds.
+
+Existing cancelled rows from the previous retention policy are removed by maintenance as well. Expired-event notices remain in the customer inbox after the corresponding records are gone. This deletion policy also removes historical payment totals; admin statistics describe records still in the database.

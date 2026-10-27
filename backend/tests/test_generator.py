@@ -43,7 +43,7 @@ async def test_manual_generation_creates_bookable_inventory(client):
     assert seats[0]["price"] > seats[-1]["price"]
 
 
-async def test_expiry_hides_listing_without_cleanup_and_preserves_booking(client):
+async def test_expiry_hides_listing_then_erases_booking_and_sends_notice(client):
     await register(client, admin=True)
     await settings(client)
     result = await generate(client)
@@ -64,8 +64,10 @@ async def test_expiry_hides_listing_without_cleanup_and_preserves_booking(client
     async with SessionLocal() as db:
         assert await expire_events(db) == 1
         assert await expire_events(db) == 0
-    assert (await client.get(f"/api/bookings/{booking}")).json()["status"] == "confirmed"
-    assert (await client.get("/api/admin/events")).json()["total"] == 1
+    assert (await client.get(f"/api/bookings/{booking}")).status_code == 404
+    assert (await client.get("/api/admin/events")).json()["total"] == 0
+    notices = (await client.get("/api/notifications")).json()
+    assert notices["total"] == 1 and notices["items"][0]["kind"] == "event_expired"
 
 
 async def test_schedule_survives_sessions_and_runs_only_when_due(client):

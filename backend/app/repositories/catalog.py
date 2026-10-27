@@ -1,17 +1,32 @@
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Event, Hold, Inventory, Seat, Show, Venue
 from app.schemas.catalog import EventOut
 
 
-def visible_event():
-    return and_(
-        Event.published.is_(True), (Event.expires_at.is_(None)) | (Event.expires_at > func.clock_timestamp())
+def event_expired():
+    has_show = select(Show.id).where(Show.event_id == Event.id).correlate(Event).exists()
+    running_or_upcoming = (
+        select(Show.id)
+        .where(
+            Show.event_id == Event.id,
+            Show.status == "scheduled",
+            Show.starts_at + Event.duration_minutes * text("interval '1 minute'") > func.clock_timestamp(),
+        )
+        .correlate(Event)
+        .exists()
     )
+    return (Event.expires_at.is_not(None) & (Event.expires_at <= func.clock_timestamp())) | (
+        has_show & ~running_or_upcoming
+    )
+
+
+def visible_event():
+    return and_(Event.published.is_(True), ~event_expired())
 
 
 async def list_events(
@@ -25,7 +40,7 @@ async def list_events(
     page_size: int = 12,
     include_hidden: bool = False,
 ):
-    query = select(Event)
+    query = select(Event).where(~event_expired())
     if not include_hidden:
         query = query.where(visible_event())
     if search:

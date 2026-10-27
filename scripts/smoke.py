@@ -30,7 +30,8 @@ def run(base_url):
         booking = payment.json()["booking_id"]
         cancellation = client.post(f"/api/bookings/{booking}/cancel")
         cancellation.raise_for_status()
-        assert cancellation.json()["status"] == "cancelled"
+        assert "removed" in cancellation.json()["message"]
+        assert client.get(f"/api/bookings/{booking}").status_code == 404
         assert cancellation.json()["refund_amount"] == hold.json()["total_amount"]
         assert client.post("/api/auth/logout").status_code == 204
     print("HTTP smoke passed: login, discovery, seats, hold, confirmation, replay, cancellation, logout.")

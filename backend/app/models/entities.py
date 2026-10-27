@@ -207,3 +207,16 @@ class Payment(Identity, Base):
     idempotency_key: Mapped[str] = mapped_column(String(100))
     outcome: Mapped[str] = mapped_column(String(10))
     amount: Mapped[int] = mapped_column(Integer)
+
+
+class Notification(Identity, Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint("kind IN ('event_cancelled', 'event_expired')", name="notification_kind"),
+        Index("notification_inbox", "user_id", "created_at"),
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    title: Mapped[str] = mapped_column(String(180))
+    message: Mapped[str] = mapped_column(Text)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

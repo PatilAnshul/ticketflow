@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.errors import not_found
+from app.schemas.notifications import EventRemovalOut
+from app.services.removals import remove_event
 from app.core.security import Account, admin_user
 from app.db.session import get_db
 from app.models import Event, Venue
@@ -122,3 +124,8 @@ async def edit_show(show_id: UUID, data: ShowIn, db: DB, account: Admin):
 @router.post("/shows/{show_id}/cancel", status_code=204)
 async def remove_show(show_id: UUID, db: DB, account: Admin):
     await cancel_show(db, show_id)
+
+
+@router.delete("/events/{event_id}", response_model=EventRemovalOut)
+async def delete_event(event_id: UUID, db: DB, account: Admin):
+    return await remove_event(db, event_id)

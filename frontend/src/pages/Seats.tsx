@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Clock3, MapPin, RefreshCw } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { dateTime, message, money, seatNames } from '../lib/format'
 import { ErrorMessage, Loading } from '../components/ui'
@@ -19,7 +19,17 @@ export default function Seats() {
   const navigate = useNavigate(),
     location = useLocation()
   const refresh = useCallback(async () => {
-    const data = await api.seats(id)
+    let data: Seat[]
+    try {
+      data = await api.seats(id)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        setShow(null)
+        setSeats([])
+        setSelected([])
+      }
+      throw error
+    }
     setSeats(data)
     setSelected((current) =>
       current.filter((id) => data.some((seat) => seat.id === id && seat.status === 'available')),

@@ -178,10 +178,6 @@ async def generator_tick(db: AsyncSession):
 
 
 async def expire_events(db: AsyncSession):
-    async with db.begin():
-        result = await db.execute(
-            update(Event)
-            .where(Event.published.is_(True), Event.expires_at <= func.clock_timestamp())
-            .values(published=False)
-        )
-        return result.rowcount
+    from app.services.removals import purge_expired_events
+
+    return await purge_expired_events(db)

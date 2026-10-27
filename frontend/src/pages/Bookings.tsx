@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Copy, MapPin, Ticket, X } from 'lucide-react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { api } from '../lib/api'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { api, ApiError } from '../lib/api'
 import { dateTime, message, money, seatNames } from '../lib/format'
 import { Empty, ErrorMessage, Loading, Success } from '../components/ui'
 import type { Booking, Page } from '../types'
@@ -9,6 +9,7 @@ import type { Booking, Page } from '../types'
 export function BookingDetails() {
   const { id = '' } = useParams(),
     [params] = useSearchParams()
+  const navigate = useNavigate()
   const [booking, setBooking] = useState<Booking | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -16,31 +17,64 @@ export function BookingDetails() {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     let alive = true
-    api
-      .booking(id)
-      .then((b) => {
-        if (alive) setBooking(b)
-      })
-      .catch((e) => {
-        if (alive) setError(message(e))
-      })
+    const load = () =>
+      api
+        .booking(id)
+        .then((b) => {
+          if (alive) {
+            setBooking(b)
+            setError('')
+          }
+        })
+        .catch((e) => {
+          if (alive) {
+            setError(
+              e instanceof ApiError && e.status === 404
+                ? 'This booking was cancelled or removed. Check your notifications for event updates.'
+                : message(e),
+            )
+            if (e instanceof ApiError && e.status === 404) setBooking(null)
+          }
+        })
+    void load()
+    const timer = setInterval(load, 10000)
     return () => {
       alive = false
+      clearInterval(timer)
     }
   }, [id])
+
   async function cancel() {
     setBusy(true)
     setError('')
     try {
-      setBooking(await api.cancel(id))
-      setConfirmCancel(false)
+      const receipt = await api.cancel(id)
+      navigate('/bookings', {
+        replace: true,
+        state: {
+          notice: `${receipt.reference} cancelled and removed. Simulated refund: ${money(receipt.refund_amount)}.`,
+        },
+      })
     } catch (e) {
       setError(message(e))
     } finally {
       setBusy(false)
     }
   }
-  if (!booking) return error ? <ErrorMessage>{error}</ErrorMessage> : <Loading />
+  if (!booking)
+    return error ? (
+      <div className="page">
+        <ErrorMessage>{error}</ErrorMessage>
+        <Link className="btn secondary" to="/notifications">
+          View notifications
+        </Link>
+        <Link className="btn secondary" to="/bookings">
+          My bookings
+        </Link>
+      </div>
+    ) : (
+      <Loading />
+    )
   return (
     <div className="page narrow">
       <Link className="back" to="/bookings">
@@ -113,8 +147,9 @@ export function BookingDetails() {
           {confirmCancel ? (
             <>
               <p>
-                Cancel this booking and release all {booking.seats.length} seats? Your full
-                simulated refund is {money(booking.total_amount)}.
+                Permanently cancel and delete this booking and its payment records, releasing all{' '}
+                {booking.seats.length} seats? Your full simulated refund is{' '}
+                {money(booking.total_amount)}.
               </p>
               <button className="btn danger" disabled={busy} onClick={cancel}>
                 {busy ? 'Cancelling…' : 'Yes, cancel booking'}
@@ -148,6 +183,8 @@ export function BookingDetails() {
 }
 
 export default function Bookings() {
+  const location = useLocation()
+  const notice = (location.state as { notice?: string } | null)?.notice
   const [data, setData] = useState<Page<Booking> | null>(null)
   const [page, setPage] = useState(1)
   const [filter, setFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming')
@@ -162,7 +199,28 @@ export default function Bookings() {
       .catch((e) => setError(message(e)))
       .finally(() => setLoading(false))
   }, [page, filter])
-  useEffect(load, [load])
+  useEffect(() => {
+    load()
+    let alive = true
+    const timer = setInterval(() => {
+      void api
+        .bookings(page, filter)
+        .then((data) => {
+          if (alive) setData(data)
+        })
+        .catch((e) => {
+          if (alive) setError(message(e))
+        })
+    }, 10000)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [load, page, filter])
+  useEffect(() => {
+    if (data && page > Math.max(1, Math.ceil(data.total / data.page_size)))
+      setPage(Math.max(1, Math.ceil(data.total / data.page_size)))
+  }, [data, page])
   const items = data?.items || []
   return (
     <div className="page">
@@ -174,10 +232,11 @@ export default function Bookings() {
         </div>
         <Ticket size={42} className="orange" />
       </div>
+      {notice && <Success>{notice}</Success>}
       <div className="category-tabs history-tabs">
         {(['upcoming', 'past', 'all'] as const).map((f) => (
           <button className={filter === f ? 'active' : ''} key={f} onClick={() => setFilter(f)}>
-            {f === 'past' ? 'Past & cancelled' : f === 'upcoming' ? 'Coming up' : 'All bookings'}
+            {f === 'past' ? 'Past bookings' : f === 'upcoming' ? 'Coming up' : 'All bookings'}
           </button>
         ))}
       </div>

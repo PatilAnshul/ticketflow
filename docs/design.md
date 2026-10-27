@@ -11,7 +11,7 @@ Routers handle HTTP and dependencies. Services start and finish transactions. Re
 - A venue owns a seating layout. A show copies that layout into inventory with its own prices.
 - A hold reserves all requested seats or none. It expires after five minutes by default.
 - A booking keeps its original prices even if another show uses different prices.
-- A cancelled booking stays in history. Its seat associations get a release timestamp so those seats can be sold again.
+- Cancellation deletes the booking, its hold, seat associations and payment attempts, then releases seats for resale. Notifications survive independently of deleted events.
 - Prices use integer paise; timestamps use PostgreSQL `timestamptz` and UTC.
 - Every request gets its own database session. Authentication uses a separate short session so business services can own their transaction boundaries.
 
@@ -41,6 +41,7 @@ This application uses simulated payments. It does not include email delivery, ac
 6. React screens and API integration.
 7. Analytics, operational setup and end-to-end checks.
 8. Event creation shortcut, optional listing expiry and a persistent random-event schedule.
+9. Permanent booking/event deletion, natural expiry and a private customer notification inbox.
 
 ## Automatic events
 
@@ -48,4 +49,8 @@ The generator owns one settings row. A due worker locks it with `SKIP LOCKED`, c
 
 Generated venues are separate from curated venues. Creation locks the chosen venue and schedules after its last show, with a fifteen-minute gap. A generated listing expires at show end; editing its unreserved show recalculates that deadline. Generated events have one show to keep that rule unambiguous.
 
-Expiration uses SQL predicates on reads as well as periodic archival. Pausing the maintenance process therefore delays new events and housekeeping, but cannot keep an expired listing visible. Historical booking data is retained. The catalogue polls every fifteen seconds, which is enough for this local demonstration without a live push service.
+Expiration uses SQL predicates on reads plus periodic hard deletion. Pausing maintenance delays database removal and new events, but cannot keep an expired listing visible. The next pass removes its graph and creates private customer notices. The catalogue polls every fifteen seconds.
+
+## Requested deletion policy
+
+The original retention approach was replaced: customer cancellation erases its transaction records, while event deletion/expiry removes the whole event graph. In-app notification snapshots are deliberately independent of that graph. Statistics describe surviving records rather than lifetime revenue. The released/cancelled columns remain for compatibility with old rows, which maintenance removes safely even if their seats have since been resold.

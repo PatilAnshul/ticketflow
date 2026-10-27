@@ -30,3 +30,13 @@ Final phase 8 verification from `E:\TicketFlow`:
 The generator tests cover due-run persistence across sessions, two concurrent workers, capacity reopening after expiry, role checks, schedule validation, non-overlapping pop-up shows, optional manual expiry, retained booking history and expiry after rescheduling. Hosted jobs remained skipped by default; Docker execution remains unverified for the reason above.
 
 Follow-up transfer verification: Python's base runtime, Node and pnpm were copied into the E-drive project and the launcher was changed to use them directly. All 35 backend tests, six frontend tests, the production build and HTTP smoke test passed with those local runtimes. The original chat outputs and scratch files were moved into the ignored `.transfer-backup/` directory.
+
+## Permanent cancellation and notification update
+
+47 backend tests passed against the E-drive PostgreSQL test database; six frontend tests and the TypeScript/Vite production build passed. The new notification migration passed upgrade, downgrade/reapply and drift checks. The updated HTTP smoke test confirmed that customer cancellation releases seats and the removed booking returns 404.
+
+Twelve deletion/notification tests cover complete graph removal, customer deduplication, ownership and read acknowledgement, last-show expiry, two cleanup workers, concurrent checkout/cancellation, transaction rollback after failure, permissions/CSRF, legacy cleanup after resale, isolation from other events and expiry during a seat-lock wait or before checkout. Existing cancellation/generator tests now assert permanent removal.
+
+Live browser verification created a temporary event and customer booking, inspected the admin confirmation panel, removed only that temporary event through the API and observed the customer's inbox update automatically. The notice showed the requested contact-admin message and apology. Mark-as-read changed the unread count from one to zero while retaining the notice. A screenshot is saved as `docs/screenshots/customer-cancellation-notice.jpg`.
+
+The development database migration and one maintenance pass were applied; expired events and legacy cancelled records were removed under the new policy. The updated application was restarted and left running. Hosted CI stays gated off; no paid service was introduced.
