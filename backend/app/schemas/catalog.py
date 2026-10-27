@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
 Category = Literal["Music", "Cinema", "Comedy", "Theatre", "Sports"]
 
@@ -34,3 +34,73 @@ class EventPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class SeatRowIn(BaseModel):
+    label: str = Field(pattern=r"^[A-Z]{1,4}$")
+    count: int = Field(ge=1, le=30)
+    section: str = Field(default="Standard", min_length=1, max_length=40)
+
+
+class LayoutIn(BaseModel):
+    rows: list[SeatRowIn] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def distinct_rows(self):
+        if len({row.label for row in self.rows}) != len(self.rows):
+            raise ValueError("Row labels must be unique.")
+        return self
+
+
+class VenueIn(LayoutIn):
+    name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    city: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    address: str = Field(min_length=1, max_length=300)
+
+
+class VenueUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    city: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    address: str = Field(min_length=1, max_length=300)
+
+
+class VenueOut(VenueUpdate):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+
+
+class ShowIn(BaseModel):
+    event_id: UUID
+    venue_id: UUID
+    starts_at: AwareDatetime
+    base_price: int = Field(ge=0, le=100000000)
+    section_prices: dict[str, int] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def valid_prices(self):
+        if any(price < 0 or price > 100000000 for price in self.section_prices.values()):
+            raise ValueError("Section prices must be nonnegative paise.")
+        return self
+
+
+class ShowOut(BaseModel):
+    id: UUID
+    event_id: UUID
+    venue_id: UUID
+    starts_at: datetime
+    status: str
+    event_title: str
+    venue_name: str
+    city: str
+    min_price: int
+    total_seats: int
+    available_seats: int
+
+
+class SeatOut(BaseModel):
+    id: UUID
+    row_label: str
+    number: int
+    section: str
+    price: int
+    status: Literal["available", "held", "booked"]

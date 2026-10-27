@@ -1,10 +1,10 @@
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Event, Inventory, Show
+from app.models import Event, Hold, Inventory, Seat, Show, Venue
 from app.schemas.catalog import EventOut
 
 
@@ -43,3 +43,33 @@ async def list_events(db: AsyncSession, *, search: str = "", category: str | Non
             item.next_show, item.min_price = by_event[event.id]
         items.append(item)
     return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+
+def seat_state():
+    return case((Inventory.booking_id.is_not(None), "booked"),
+                (and_(Hold.status == "active", Hold.expires_at > func.clock_timestamp()), "held"),
+                else_="available")
+
+
+async def show_summaries(db: AsyncSession, *, event_id: UUID | None = None, show_id: UUID | None = None):
+    query = (select(Show.id, Show.event_id, Show.venue_id, Show.starts_at, Show.status,
+                    Event.title.label("event_title"), Venue.name.label("venue_name"), Venue.city,
+                    func.min(Inventory.price).label("min_price"), func.count(Inventory.id).label("total_seats"),
+                    func.count(Inventory.id).filter(seat_state() == "available").label("available_seats"))
+             .join(Event, Event.id == Show.event_id).join(Venue, Venue.id == Show.venue_id)
+             .join(Inventory, Inventory.show_id == Show.id).outerjoin(Hold, Hold.id == Inventory.hold_id)
+             .where(Event.published.is_(True)).group_by(Show.id, Event.title, Venue.id))
+    if event_id:
+        query = query.where(Show.event_id == event_id)
+    if show_id:
+        query = query.where(Show.id == show_id)
+    return (await db.execute(query.order_by(Show.starts_at))).mappings().all()
+
+
+async def seat_availability(db: AsyncSession, show_id: UUID):
+    return (await db.execute(
+        select(Inventory.id, Seat.row_label, Seat.number, Seat.section, Inventory.price,
+               seat_state().label("status"))
+        .join(Seat, Seat.id == Inventory.seat_id).outerjoin(Hold, Hold.id == Inventory.hold_id)
+        .where(Inventory.show_id == show_id).order_by(Seat.row_label, Seat.number)
+    )).mappings().all()
