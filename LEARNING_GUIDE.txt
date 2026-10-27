@@ -656,3 +656,7 @@ while the inbox notice remains unread until acknowledged.
 
 Regression tests cover self-deletion by an admin buyer, deletion by a
 different admin, and an older unread notice below a newer read notice.
+
+Clicking an event trash button brings its confirmation panel into view
+and moves keyboard focus to it. Confirm the deletion there, or choose
+Keep event to close the prompt.

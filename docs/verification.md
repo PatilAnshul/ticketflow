@@ -48,3 +48,9 @@ The reported cancellation was already stored in the admin buyer's inbox. The das
 50 backend tests passed, including three regressions for admin self-deletion, deletion by another admin and unread-only ordering. Six frontend tests and the TypeScript/Vite production build passed. No schema change was needed. The running admin dashboard was checked visually with its existing unread cancellation; the contact-admin message and apology were visible. Screenshot: `docs/screenshots/admin-customer-notice.jpg`.
 
 The project and updated guides remain together on E:. The application was left running, and hosted CI remains gated off.
+
+## Delete confirmation navigation
+
+The event trash button now scrolls the confirmation panel to the top of the viewport and focuses it for keyboard and screen-reader users. Repeating the click for the same event returns to the existing prompt. Reduced-motion preferences disable the scroll animation.
+
+TypeScript and the Vite production build passed. Browser checks from the bottom of the event list verified both the initial click and a repeated click: the confirmation held focus and settled about 20px below the viewport top. The check was cancelled with Keep event. Screenshot: `docs/screenshots/delete-prompt-focus.jpg`.

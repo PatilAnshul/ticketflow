@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
   BarChart3,
@@ -61,6 +61,21 @@ export default function Admin() {
     [editShow, setEditShow] = useState<Show | null>(null)
   const [bookingPage, setBookingPage] = useState(1)
   const [deleteTarget, setDeleteTarget] = useState<Event | null>(null)
+  const deletePrompt = useRef<HTMLElement>(null)
+  const focusDeletePrompt = useCallback(() => {
+    const prompt = deletePrompt.current
+    if (!prompt) return
+    prompt.focus({ preventScroll: true })
+    prompt.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'instant'
+        : 'smooth',
+      block: 'start',
+    })
+  }, [])
+  useEffect(() => {
+    if (deleteTarget) focusDeletePrompt()
+  }, [deleteTarget, focusDeletePrompt])
   const reload = useCallback(async () => {
     const [s, e, v, b, sh] = await Promise.all([
       api.analytics(),
@@ -223,12 +238,15 @@ export default function Admin() {
       {success && <Success>{success}</Success>}
       {deleteTarget && (
         <section
+          ref={deletePrompt}
           className="panel event-delete-confirm"
           role="alertdialog"
+          tabIndex={-1}
           aria-labelledby="delete-event-title"
+          aria-describedby="delete-event-description"
         >
           <h2 id="delete-event-title">Cancel and delete {deleteTarget.title}?</h2>
-          <p>
+          <p id="delete-event-description">
             This permanently removes the event, its shows, holds, bookings and payment records.
             Affected customers will receive a notice asking them to contact the admin, with an
             apology for the inconvenience.
@@ -420,7 +438,10 @@ export default function Admin() {
                         className="icon-button delete-event-button"
                         aria-label={`Delete ${event.title}`}
                         disabled={busy}
-                        onClick={() => setDeleteTarget(event)}
+                        onClick={() => {
+                          if (deleteTarget?.id === event.id) focusDeletePrompt()
+                          else setDeleteTarget(event)
+                        }}
                       >
                         <Trash2 size={17} />
                       </button>

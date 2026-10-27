@@ -2559,6 +2559,7 @@ td small {
 .event-delete-confirm {
   border-color: #dfbfb4;
   margin: 20px 0;
+  scroll-margin-top: 20px;
 }
 .event-delete-confirm h2 {
   font-size: 1.5rem;
