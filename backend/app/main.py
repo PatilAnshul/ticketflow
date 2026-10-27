@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.api import auth, bookings, catalog
+from app.api import admin, auth, bookings, catalog
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.session import engine
@@ -24,12 +24,20 @@ async def lifespan(app):
     await engine.dispose()
 
 
-app = FastAPI(title="TicketFlow API", version="0.1.0", lifespan=lifespan,
-              description="Event discovery, temporary seat holds and simulated checkout. Prices are integer paise.")
+app = FastAPI(
+    title="TicketFlow API",
+    version="0.1.0",
+    lifespan=lifespan,
+    description="Event discovery, temporary seat holds and simulated checkout. Prices are integer paise.",
+)
 settings = get_settings()
-app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_credentials=True,
-                   allow_methods=["GET", "POST", "PATCH", "PUT", "OPTIONS"],
-                   allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "PUT", "OPTIONS"],
+    allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key"],
+)
 
 
 @app.middleware("http")
@@ -38,15 +46,23 @@ async def request_context(request: Request, call_next):
     started = time.monotonic()
     origin = request.headers.get("origin")
     if request.method not in {"GET", "HEAD", "OPTIONS"} and origin and origin not in settings.allowed_origins:
-        return JSONResponse(status_code=403, content={"error": {"code": "origin_rejected",
-                            "message": "This origin is not allowed."}})
+        return JSONResponse(
+            status_code=403,
+            content={"error": {"code": "origin_rejected", "message": "This origin is not allowed."}},
+        )
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path.startswith("/api/auth") or request.cookies:
         response.headers["Cache-Control"] = "no-store"
-    logger.info("%s %s %s %.3fs request_id=%s", request.method, request.url.path,
-                response.status_code, time.monotonic() - started, request_id)
+    logger.info(
+        "%s %s %s %.3fs request_id=%s",
+        request.method,
+        request.url.path,
+        response.status_code,
+        time.monotonic() - started,
+        request_id,
+    )
     return response
 
 
@@ -58,15 +74,21 @@ async def app_error(request, exc):
 @app.exception_handler(IntegrityError)
 async def integrity_error(request, exc):
     logger.warning("Database constraint rejected %s %s", request.method, request.url.path)
-    return JSONResponse(status_code=409, content={"error": {"code": "conflict",
-                        "message": "This change conflicts with an existing record."}})
+    return JSONResponse(
+        status_code=409,
+        content={"error": {"code": "conflict", "message": "This change conflicts with an existing record."}},
+    )
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request, exc):
     fields = [".".join(str(part) for part in error["loc"][1:]) for error in exc.errors()]
-    return JSONResponse(status_code=422, content={"error": {"code": "validation_error",
-                        "message": "Check the request fields.", "fields": fields}})
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": {"code": "validation_error", "message": "Check the request fields.", "fields": fields}
+        },
+    )
 
 
 @app.get("/api/health", tags=["Operations"])
@@ -79,3 +101,4 @@ async def health():
 app.include_router(auth.router, prefix="/api")
 app.include_router(catalog.router, prefix="/api")
 app.include_router(bookings.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")

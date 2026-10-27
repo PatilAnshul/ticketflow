@@ -24,13 +24,21 @@ async def authenticate(db: AsyncSession, data: LoginIn | RegisterIn) -> tuple[Ac
             db.add(user)
             await db.flush()
         else:
-            valid = await asyncio.to_thread(passwords.verify, data.password, user.password_hash if user else DUMMY_HASH)
+            valid = await asyncio.to_thread(
+                passwords.verify, data.password, user.password_hash if user else DUMMY_HASH
+            )
             if not user or not valid:
                 raise AppError(401, "invalid_credentials", "Email or password is incorrect.")
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         now = await db.scalar(select(func.clock_timestamp()))
-        db.add(Session(user_id=user.id, token_hash=digest(token), csrf_token=csrf,
-                       expires_at=now + timedelta(hours=get_settings().session_hours)))
+        db.add(
+            Session(
+                user_id=user.id,
+                token_hash=digest(token),
+                csrf_token=csrf,
+                expires_at=now + timedelta(hours=get_settings().session_hours),
+            )
+        )
         return Account(user.id, user.email, user.name, user.role, csrf), token
 
 

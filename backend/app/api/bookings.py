@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query
@@ -29,15 +29,25 @@ async def get_hold(hold_id: UUID, db: DB, account: Customer):
 
 
 @router.post("/holds/{hold_id}/confirm", response_model=PaymentOut)
-async def checkout(hold_id: UUID, data: ConfirmIn, db: DB, account: Customer,
-                   idempotency_key: Annotated[str, Header(min_length=8, max_length=100)]):
+async def checkout(
+    hold_id: UUID,
+    data: ConfirmIn,
+    db: DB,
+    account: Customer,
+    idempotency_key: Annotated[str, Header(min_length=8, max_length=100)],
+):
     return await confirm(db, account.id, hold_id, idempotency_key, data.outcome)
 
 
 @router.get("/bookings", response_model=BookingPage)
-async def bookings(db: DB, account: Customer, page: int = Query(1, ge=1),
-                   page_size: int = Query(20, ge=1, le=100)):
-    return await booking_page(db, user_id=account.id, page=page, page_size=page_size)
+async def bookings(
+    db: DB,
+    account: Customer,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    period: Literal["all", "upcoming", "past"] = "all",
+):
+    return await booking_page(db, user_id=account.id, page=page, page_size=page_size, period=period)
 
 
 @router.get("/bookings/{booking_id}", response_model=BookingOut)

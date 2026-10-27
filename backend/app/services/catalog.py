@@ -25,8 +25,11 @@ async def save_event(db: AsyncSession, data: EventIn, user_id: UUID, event_id: U
 
 
 def layout_seats(venue_id, layout):
-    return [Seat(venue_id=venue_id, row_label=row.label, number=number, section=row.section)
-            for row in layout.rows for number in range(1, row.count + 1)]
+    return [
+        Seat(venue_id=venue_id, row_label=row.label, number=number, section=row.section)
+        for row in layout.rows
+        for number in range(1, row.count + 1)
+    ]
 
 
 async def create_venue(db: AsyncSession, data: VenueIn):
@@ -70,14 +73,20 @@ async def save_show(db: AsyncSession, data: ShowIn, show_id: UUID | None = None)
             if show.event_id != data.event_id or show.venue_id != data.venue_id:
                 raise AppError(409, "fixed_show", "An existing show's event and venue cannot change.")
             if await db.scalar(select(Hold.id).where(Hold.show_id == show_id).limit(1)):
-                raise AppError(409, "show_in_use", "Scheduling and prices are fixed after the first reservation.")
+                raise AppError(
+                    409, "show_in_use", "Scheduling and prices are fixed after the first reservation."
+                )
         overlap = await db.scalar(
-            select(Show.id).join(Event, Event.id == Show.event_id).where(
-                Show.venue_id == venue.id, Show.status == "scheduled",
+            select(Show.id)
+            .join(Event, Event.id == Show.event_id)
+            .where(
+                Show.venue_id == venue.id,
+                Show.status == "scheduled",
                 Show.id != show_id if show_id else text("true"),
                 Show.starts_at < data.starts_at + timedelta(minutes=event.duration_minutes),
                 Show.starts_at + Event.duration_minutes * text("interval '1 minute'") > data.starts_at,
-            ).limit(1)
+            )
+            .limit(1)
         )
         if overlap:
             raise AppError(409, "schedule_overlap", "This venue already has a show at that time.")
@@ -90,13 +99,27 @@ async def save_show(db: AsyncSession, data: ShowIn, show_id: UUID | None = None)
                 raise AppError(422, "empty_layout", "Add seats to the venue first.")
             if set(data.section_prices) - {seat.section for seat in seats}:
                 raise AppError(422, "unknown_section", "A price refers to an unknown seating section.")
-            db.add_all([Inventory(show_id=show.id, venue_id=venue.id, seat_id=seat.id,
-                                  price=data.section_prices.get(seat.section, data.base_price)) for seat in seats])
+            db.add_all(
+                [
+                    Inventory(
+                        show_id=show.id,
+                        venue_id=venue.id,
+                        seat_id=seat.id,
+                        price=data.section_prices.get(seat.section, data.base_price),
+                    )
+                    for seat in seats
+                ]
+            )
         else:
             show.starts_at = data.starts_at
             show.status = "scheduled"
-            rows = (await db.execute(select(Inventory, Seat.section).join(Seat, Seat.id == Inventory.seat_id).where(
-                Inventory.show_id == show.id))).all()
+            rows = (
+                await db.execute(
+                    select(Inventory, Seat.section)
+                    .join(Seat, Seat.id == Inventory.seat_id)
+                    .where(Inventory.show_id == show.id)
+                )
+            ).all()
             for inventory, section in rows:
                 inventory.price = data.section_prices.get(section, data.base_price)
         return show.id
@@ -107,10 +130,16 @@ async def cancel_show(db: AsyncSession, show_id: UUID):
         show = await db.get(Show, show_id, with_for_update=True)
         if not show:
             raise not_found("Show")
-        booked = await db.scalar(select(Booking.id).where(Booking.show_id == show_id,
-                                                        Booking.status == "confirmed").limit(1))
-        held = await db.scalar(select(Hold.id).where(Hold.show_id == show_id, Hold.status == "active",
-                             Hold.expires_at > func.clock_timestamp()).limit(1))
+        booked = await db.scalar(
+            select(Booking.id).where(Booking.show_id == show_id, Booking.status == "confirmed").limit(1)
+        )
+        held = await db.scalar(
+            select(Hold.id)
+            .where(Hold.show_id == show_id, Hold.status == "active", Hold.expires_at > func.clock_timestamp())
+            .limit(1)
+        )
         if booked or held:
-            raise AppError(409, "show_in_use", "This show has active holds or bookings and cannot be cancelled.")
+            raise AppError(
+                409, "show_in_use", "This show has active holds or bookings and cannot be cancelled."
+            )
         show.status = "cancelled"

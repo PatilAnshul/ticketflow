@@ -1,0 +1,93 @@
+name: ticketflow
+
+x-api: &api
+  build: ./backend
+  environment: &api-env
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-ticketflow}:${POSTGRES_PASSWORD:-ticketflow_local}@db:5432/${POSTGRES_DB:-ticketflow}
+    ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173","http://localhost:8080","http://127.0.0.1:8080"]}
+    COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    HOLD_SECONDS: ${HOLD_SECONDS:-300}
+    SESSION_HOURS: ${SESSION_HOURS:-168}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ticketflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ticketflow_local}
+      POSTGRES_DB: ${POSTGRES_DB:-ticketflow}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *api
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  cleanup:
+    <<: *api
+    command: ["python", "-m", "app.jobs.expire_holds"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  test-db:
+    image: postgres:17-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: ticketflow
+      POSTGRES_PASSWORD: ticketflow_test
+      POSTGRES_DB: ticketflow_test
+      PGTZ: UTC
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketflow -d ticketflow_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  test:
+    build: ./backend
+    profiles: ["test"]
+    environment:
+      TEST_DATABASE_URL: postgresql+asyncpg://ticketflow:ticketflow_test@test-db:5432/ticketflow_test
+    command: ["python", "-m", "pytest", "-q"]
+    depends_on:
+      test-db:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

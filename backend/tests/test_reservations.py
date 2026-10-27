@@ -25,8 +25,10 @@ async def contender(user_id, show_id, seat_ids):
 
 async def customer_ids(count):
     async with SessionLocal.begin() as session:
-        users = [User(email=f"racer{i}@example.com", name=f"Racer {i}", password_hash="unused")
-                 for i in range(count)]
+        users = [
+            User(email=f"racer{i}@example.com", name=f"Racer {i}", password_hash="unused")
+            for i in range(count)
+        ]
         session.add_all(users)
         await session.flush()
         return [user.id for user in users]
@@ -69,7 +71,9 @@ async def test_expiry_allows_reuse_before_cleanup(catalog):
     seat_id = uuid.UUID(catalog["seats"][0]["id"])
     old = await contender(first, show_id, [seat_id])
     async with SessionLocal.begin() as db:
-        await db.execute(update(Hold).where(Hold.id == old).values(expires_at=datetime.now(UTC)-timedelta(seconds=1)))
+        await db.execute(
+            update(Hold).where(Hold.id == old).values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
     new = await contender(second, show_id, [seat_id])
     assert new and new != old
     async with SessionLocal() as db:
@@ -89,12 +93,13 @@ async def test_hold_api_ownership_validation_and_availability(client, catalog):
     assert (await client.post(f"/api/shows/{show_id}/cancel")).status_code == 409
     async with SessionLocal.begin() as db:
         await db.execute(update(Hold).values(user_id=(await customer_ids(1))[0]))
-    assert (await client.get(f'/api/holds/{response.json()["id"]}')).status_code == 404
+    assert (await client.get(f"/api/holds/{response.json()['id']}")).status_code == 404
 
 
 async def test_wrong_show_seat_leaves_no_hold(client, catalog):
-    response = await client.post("/api/holds", json={"show_id": catalog["show"]["id"],
-                                                    "seat_ids": [str(uuid.uuid4())]})
+    response = await client.post(
+        "/api/holds", json={"show_id": catalog["show"]["id"], "seat_ids": [str(uuid.uuid4())]}
+    )
     assert response.status_code == 422
     async with SessionLocal() as db:
         assert await db.scalar(select(func.count()).select_from(Hold)) == 0

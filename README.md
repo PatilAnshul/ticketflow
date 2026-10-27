@@ -1,5 +1,112 @@
 # TicketFlow
 
-A seat-booking app built with React, FastAPI and PostgreSQL. The interesting part is what happens when two people pick the same seat: reservations are short-lived, checkout is retry-safe, and PostgreSQL decides who gets it.
+A seat-booking app built with React, FastAPI and PostgreSQL. Browse events, choose seats, reserve them for five minutes and complete a simulated checkout. Administrators manage the catalogue and see occupancy and simulated revenue.
 
-Implementation is split into seven commits, from the schema through the UI and deployment setup. Setup instructions and the test record will be added as those pieces land.
+The main engineering problem is seat ownership. A page can show a seat as available while someone else is choosing it. TicketFlow resolves that at reservation time with PostgreSQL row locks, then keeps checkout retries from creating duplicate payments or bookings.
+
+## Run with Docker
+
+Install Docker with Compose, then run these commands from the repository root:
+
+```sh
+cp .env.example .env
+docker compose up --build -d
+docker compose exec api python -m app.db.seed --demo
+```
+
+In PowerShell, use `Copy-Item .env.example .env` for the first command.
+
+- App: [localhost:8080](http://localhost:8080)
+- Interactive API docs: [localhost:8000/docs](http://localhost:8000/docs)
+- OpenAPI schema: [localhost:8000/openapi.json](http://localhost:8000/openapi.json)
+
+The migration service finishes before the API and cleanup process start. The database uses a named volume; `docker compose down` stops the application while keeping its data.
+
+The optional seed adds six events, three venues, two accounts and an example booking. It skips if the demo admin already exists, preserving your changes. Both demo accounts use `TicketFlow-demo-2026`:
+
+| Account | Email |
+| --- | --- |
+| Customer | `demo@ticketflow.dev` |
+| Administrator | `admin@ticketflow.dev` |
+
+These credentials are for local demonstrations. For your own administrator, run:
+
+```sh
+docker compose exec api python -m app.jobs.create_admin --email you@example.com --name "Your name"
+```
+
+The command prompts for a password. Public registration always creates a customer.
+
+## Work on the code
+
+Use Python 3.12+, Node 22+, pnpm 11.25.0 and PostgreSQL 17+. Copy `.env.example` to `.env`, create the `ticketflow` database and adjust `DATABASE_URL` for your local server.
+
+```sh
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+python -m pip install -r requirements.lock
+python -m pip install -e . --no-deps
+python -m alembic upgrade head
+python -m app.db.seed --demo
+python -m uvicorn app.main:app --reload
+```
+
+In another terminal:
+
+```sh
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Vite serves the client on port 5173 and proxies `/api` to port 8000. Run `python -m app.jobs.expire_holds` in a third backend terminal for periodic cleanup, or add `--once` for a single pass. Reservation correctness does not depend on this process being up.
+
+## Checks
+
+The backend suite uses a disposable PostgreSQL database, including the contention tests. It refuses a test database whose name does not end in `_test`, and clears its tables between tests.
+
+```sh
+docker compose --profile test run --build --rm test
+```
+
+Or create `ticketflow_test` locally, set `TEST_DATABASE_URL` to its asyncpg URL and run `python -m pytest -q` from `backend/`. In PowerShell:
+
+```powershell
+$env:TEST_DATABASE_URL='postgresql+asyncpg://ticketflow:ticketflow_local@localhost:5432/ticketflow_test'
+python -m pytest -q
+```
+
+From `frontend/`, run `pnpm test` and `pnpm build`. The seeded HTTP smoke test is `python scripts/smoke.py` from the repository root, with the backend virtual environment active. It checks port 8080; pass `--base-url http://localhost:8000` to exercise the API directly.
+
+GitHub Actions is configured for the PostgreSQL suite, migration drift, frontend checks and a full Compose HTTP smoke test. Hosted jobs are opt-in: set repository variable `ENABLE_HOSTED_CI=true` only after checking the account's free allowance and a spending budget that blocks paid overages. The default skips hosted jobs and uses no runner minutes. All commands also run locally. See [the verification record](docs/verification.md) for checks actually run and their limits.
+
+## Rules that affect the UI
+
+- A hold contains at most eight seats and succeeds for all of them or none.
+- Holds last five minutes by default, bounded by the show's start. Expired holds stop blocking seats immediately.
+- A failed simulated payment is recorded and leaves the hold active until expiry. Retrying that attempt uses its original key; another payment attempt uses a new key.
+- Cancel at least two hours before the show for a full simulated refund. Cancellation releases every seat in the booking. Repeated cancellation returns the same cancelled booking.
+- A venue represents one auditorium. Scheduling rejects overlaps. Layouts are fixed once shows exist; show dates and prices are fixed after the first reservation. Event duration is fixed once shows exist.
+- Hiding an event removes it from discovery and blocks new holds. Existing show links and bookings remain readable.
+- Money is integer paise in the API and database. The UI displays rupees. Timestamps are UTC; the UI displays local time. Discovery's date filter uses UTC calendar dates.
+
+## Find your way around
+
+```text
+backend/app/api/           HTTP routes and dependencies
+backend/app/core/          Settings, sessions, permissions, errors
+backend/app/models/        Tables and database constraints
+backend/app/schemas/       Validated request and response types
+backend/app/services/      Transactions and business workflows
+backend/app/repositories/  Queries and aggregate reports
+backend/app/jobs/          Cleanup and administrator creation
+backend/alembic/           Versioned schema changes
+backend/tests/             PostgreSQL-backed API and concurrency tests
+frontend/src/pages/        Customer and administrator screens
+frontend/src/lib/          Typed Fetch client, account state, formatting
+docs/                     Diagrams, decisions and test record
+```
+
+Start with [LEARNING_GUIDE.txt](LEARNING_GUIDE.txt) if you are learning the stack. [Architecture](docs/architecture.md) covers the diagrams and invariants; [design notes](docs/design.md) explain the tradeoffs.

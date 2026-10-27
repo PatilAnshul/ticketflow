@@ -2,8 +2,18 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer,
-    String, Text, UniqueConstraint, func, text,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -146,8 +156,12 @@ class BookingSeat(Identity, Base):
         ForeignKeyConstraint(["booking_id", "show_id"], ["bookings.id", "bookings.show_id"]),
         ForeignKeyConstraint(["inventory_id", "show_id"], ["show_seats.id", "show_seats.show_id"]),
         UniqueConstraint("booking_id", "inventory_id", name="booking_seat_once"),
-        Index("one_active_booking_per_seat", "inventory_id", unique=True,
-              postgresql_where=text("released_at IS NULL")),
+        Index(
+            "one_active_booking_per_seat",
+            "inventory_id",
+            unique=True,
+            postgresql_where=text("released_at IS NULL"),
+        ),
     )
     booking_id: Mapped[uuid.UUID] = mapped_column(index=True)
     inventory_id: Mapped[uuid.UUID] = mapped_column(index=True)

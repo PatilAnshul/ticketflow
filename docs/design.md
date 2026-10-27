@@ -6,7 +6,7 @@ TicketFlow is one application with a React client and a FastAPI API. PostgreSQL 
 
 Routers handle HTTP and dependencies. Services start and finish transactions. Repositories hold queries reused across workflows. Models describe persistence; Pydantic schemas describe the public API. Expiration cleanup runs as a separate command against the same database.
 
-## Before writing the workflows
+## Data ownership
 
 - A venue owns a seating layout. A show copies that layout into inventory with its own prices.
 - A hold reserves all requested seats or none. It expires after five minutes by default.
@@ -17,7 +17,21 @@ Routers handle HTTP and dependencies. Services start and finish transactions. Re
 
 The booking workflows use ordered row locks at PostgreSQL's default READ COMMITTED isolation. Expiration reads the database clock after waiting for locks; transaction-start time can be stale by then. Confirmation takes an advisory transaction lock for the user's idempotency key before looking up a previous attempt.
 
-## Phases
+## Tradeoffs
+
+We use pessimistic locks because users contend for the same scarce seats. READ COMMITTED is sufficient when each writer follows the same locking protocol. This is not a claim that the design fits every traffic level.
+
+Catalogue edits are conservative: layouts are fixed after scheduling, event duration is fixed after shows exist, and a show's time and prices are fixed after its first reservation. Rescheduling with notifications and price adjustments would need a separate workflow.
+
+The client polls rather than maintaining a WebSocket connection. Availability is a hint until a reservation succeeds; the database transaction makes the ownership guarantee.
+
+Customer discovery and booking history paginate in SQL. The first admin catalogue is bounded to 100 events and the latest 100 shows/occupancy rows. Larger catalogues would need search and pagination there too.
+
+The Python lockfile includes test tools in the container image. That makes reproduction straightforward at the cost of image size. The frontend uses a pnpm lockfile and explicitly permits esbuild's install hook.
+
+This application uses simulated payments. It does not include email delivery, account recovery, email verification, MFA, ticket scanning or an anti-abuse layer. Public operation would need HTTPS, secure cookies, login throttling, monitoring, backups and a real payment reconciliation design. The Compose host ports bind to loopback for local use.
+
+## Development phases
 
 1. Schema, constraints and migrations.
 2. Sessions, permissions and events.

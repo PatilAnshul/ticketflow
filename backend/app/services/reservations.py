@@ -35,13 +35,23 @@ async def reserve(db: AsyncSession, user_id: UUID, data: HoldIn) -> UUID:
         if show.starts_at <= now:
             raise AppError(409, "show_closed", "Reservations are closed for this show.")
         prior_ids = {seat.hold_id for seat in seats if seat.hold_id}
-        active = set((await db.scalars(select(Hold.id).where(
-            Hold.id.in_(prior_ids), Hold.status == "active", Hold.expires_at > now))).all())
+        active = set(
+            (
+                await db.scalars(
+                    select(Hold.id).where(
+                        Hold.id.in_(prior_ids), Hold.status == "active", Hold.expires_at > now
+                    )
+                )
+            ).all()
+        )
         if any(seat.booking_id or seat.hold_id in active for seat in seats):
             raise AppError(409, "seats_unavailable", "Some seats were just taken. Choose another set.")
-        hold = Hold(user_id=user_id, show_id=show.id,
-                    expires_at=min(now + timedelta(seconds=get_settings().hold_seconds), show.starts_at),
-                    total_amount=sum(seat.price for seat in seats))
+        hold = Hold(
+            user_id=user_id,
+            show_id=show.id,
+            expires_at=min(now + timedelta(seconds=get_settings().hold_seconds), show.starts_at),
+            total_amount=sum(seat.price for seat in seats),
+        )
         db.add(hold)
         await db.flush()
         for seat in seats:
@@ -52,12 +62,21 @@ async def reserve(db: AsyncSession, user_id: UUID, data: HoldIn) -> UUID:
 
 async def expire_holds(db: AsyncSession, batch_size: int = 100) -> int:
     async with db.begin():
-        holds = (await db.scalars(select(Hold).where(
-            Hold.status == "active", Hold.expires_at <= func.clock_timestamp())
-            .order_by(Hold.id).limit(batch_size).with_for_update(skip_locked=True))).all()
+        holds = (
+            await db.scalars(
+                select(Hold)
+                .where(Hold.status == "active", Hold.expires_at <= func.clock_timestamp())
+                .order_by(Hold.id)
+                .limit(batch_size)
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
         ids = [hold.id for hold in holds]
-        inventory = (await db.scalars(select(Inventory).where(Inventory.hold_id.in_(ids))
-                                     .order_by(Inventory.id).with_for_update())).all()
+        inventory = (
+            await db.scalars(
+                select(Inventory).where(Inventory.hold_id.in_(ids)).order_by(Inventory.id).with_for_update()
+            )
+        ).all()
         for seat in inventory:
             seat.hold_id = None
         for hold in holds:

@@ -16,8 +16,15 @@ Customer = Annotated[Account, Depends(current_user)]
 
 def session_cookie(response: Response, token: str):
     settings = get_settings()
-    response.set_cookie(COOKIE_NAME, token, httponly=True, secure=settings.cookie_secure,
-                        samesite="lax", max_age=settings.session_hours * 3600, path="/")
+    response.set_cookie(
+        COOKIE_NAME,
+        token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        max_age=settings.session_hours * 3600,
+        path="/",
+    )
 
 
 @router.post("/register", response_model=AccountOut, status_code=201)

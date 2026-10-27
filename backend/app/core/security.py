@@ -34,11 +34,13 @@ async def current_user(request: Request) -> Account:
     if not token:
         raise AppError(401, "unauthenticated", "Sign in to continue.")
     async with SessionLocal() as db:
-        result = (await db.execute(
-            select(User, Session).join(Session, Session.user_id == User.id).where(
-                Session.token_hash == digest(token), Session.expires_at > func.clock_timestamp()
+        result = (
+            await db.execute(
+                select(User, Session)
+                .join(Session, Session.user_id == User.id)
+                .where(Session.token_hash == digest(token), Session.expires_at > func.clock_timestamp())
             )
-        )).first()
+        ).first()
         if not result:
             raise AppError(401, "session_expired", "Your session has expired. Please sign in again.")
         user, session = result

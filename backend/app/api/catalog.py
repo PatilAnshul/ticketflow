@@ -12,7 +12,16 @@ from app.db.session import get_db
 from app.models import Event, Venue
 from app.repositories.catalog import list_events, seat_availability, show_summaries
 from app.schemas.catalog import (
-    EventIn, EventOut, EventPage, LayoutIn, SeatOut, ShowIn, ShowOut, VenueIn, VenueOut, VenueUpdate,
+    EventIn,
+    EventOut,
+    EventPage,
+    LayoutIn,
+    SeatOut,
+    ShowIn,
+    ShowOut,
+    VenueIn,
+    VenueOut,
+    VenueUpdate,
 )
 from app.services.catalog import cancel_show, create_venue, save_event, save_show, update_venue
 
@@ -22,11 +31,18 @@ Admin = Annotated[Account, Depends(admin_user)]
 
 
 @router.get("/events", response_model=EventPage)
-async def events(db: DB, search: str = Query("", max_length=160), category: str | None = None,
-                 day: date | None = None, venue_id: UUID | None = None,
-                 page: int = Query(1, ge=1), page_size: int = Query(12, ge=1, le=100)):
-    return await list_events(db, search=search, category=category, day=day, venue_id=venue_id,
-                             page=page, page_size=page_size)
+async def events(
+    db: DB,
+    search: str = Query("", max_length=160),
+    category: str | None = None,
+    day: date | None = None,
+    venue_id: UUID | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(12, ge=1, le=100),
+):
+    return await list_events(
+        db, search=search, category=category, day=day, venue_id=venue_id, page=page, page_size=page_size
+    )
 
 
 @router.get("/events/{event_id}", response_model=EventOut)
@@ -79,7 +95,7 @@ async def event_shows(event_id: UUID, db: DB):
 
 @router.get("/shows/{show_id}", response_model=ShowOut)
 async def show(show_id: UUID, db: DB):
-    results = await show_summaries(db, show_id=show_id)
+    results = await show_summaries(db, show_id=show_id, include_hidden=True)
     if not results:
         raise not_found("Show")
     return results[0]

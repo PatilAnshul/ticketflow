@@ -1,0 +1,516 @@
+TICKETFLOW: READ IT, RUN IT, UNDERSTAND IT
+=======================================
+
+Start by running the app. Book two seats, cancel the booking, then follow
+one of those requests through the code. The implementation is much easier
+to understand once you have seen the behaviour it supports.
+
+CONTENTS
+  1. Running the project
+  2. A useful learning order
+  3. Architecture and file map
+  4. The database and its rules
+  5. A reservation, step by step
+  6. Expiration, checkout and cancellation
+  7. Authentication and permissions
+  8. The React side
+  9. Tests and experiments
+ 10. Interview questions
+ 11. Development notes and troubleshooting
+ 12. Scope and next steps
+
+
+1. RUNNING THE PROJECT
+----------------------
+
+The portable route is Docker Desktop with Docker Compose. From the
+ticketflow directory, run these commands in PowerShell:
+
+  Copy-Item .env.example .env
+  docker compose up --build -d
+  docker compose exec api python -m app.db.seed --demo
+
+On macOS/Linux, use "cp .env.example .env" for the first command.
+
+Open http://localhost:8080 for the app.
+Open http://localhost:8000/docs for the interactive API documentation.
+
+The migration service creates the schema before the API starts. Nginx
+serves the React build and forwards /api requests to FastAPI.
+
+Local demo accounts:
+  Customer:       demo@ticketflow.dev
+  Administrator:  admin@ticketflow.dev
+  Password:       TicketFlow-demo-2026
+
+The optional seed creates six events, three venues and a sample booking.
+It skips if the demo admin already exists, preserving your changes.
+Show dates are relative to the seed run. Schedule new dates in the admin
+dashboard if they have passed by the next time you use the project.
+
+Stop the app while keeping database data:
+
+  docker compose down
+
+For Python/Node development, follow "Work on the code" in README.md.
+You need Python 3.12+, Node 22+, pnpm 11.25.0 and PostgreSQL 17+.
+
+The README includes installing the locked dependencies, setting
+DATABASE_URL, applying Alembic migrations, starting Uvicorn and starting
+Vite. The development client runs on port 5173 and proxies /api to 8000.
+Run "python -m app.jobs.expire_holds" in another backend terminal for
+periodic cleanup. Add --once for a single pass.
+
+For the original machine's preconfigured environment, see START_HERE.txt
+alongside this project. Machine-specific paths are kept out of the repo.
+
+
+2. A USEFUL LEARNING ORDER
+--------------------------
+
+First: follow one read request.
+  Open frontend/src/pages/Discover.tsx and frontend/src/lib/api.ts.
+  Follow GET /api/events into backend/app/api/catalog.py, then
+  backend/app/repositories/catalog.py.
+  Learn: HTTP, JSON, promises, async/await, React state and effects,
+  query parameters, response types and loading/error states.
+
+Next: understand ordinary database writes.
+  Read models/entities.py, schemas/catalog.py and services/catalog.py
+  under backend/app. Create a venue, event and show in the dashboard.
+  Learn: primary/foreign keys, joins, indexes, constraints, Pydantic,
+  SQLAlchemy sessions and Alembic migrations.
+
+Then: follow login and an admin-only request.
+  Read core/security.py, services/auth.py and api/auth.py.
+  Learn: password hashing, cookies, CSRF, session expiry and roles.
+
+Then: spend time on the booking engine.
+  Read services/reservations.py, repositories/reservations.py,
+  services/checkout.py and their tests.
+  Learn: transactions, row locks, READ COMMITTED, lock ordering,
+  database clocks, race conditions and idempotency.
+
+Finally: understand how it runs as a system.
+  Read compose.yaml, both Dockerfiles, jobs/expire_holds.py and
+  .github/workflows/ci.yml. Read repositories/analytics.py.
+  Learn: containers, readiness, environment variables, CI and aggregates.
+
+Do not try to memorise all of the framework APIs first. Follow a feature
+until you can explain the reason for each layer.
+
+
+3. ARCHITECTURE AND FILE MAP
+----------------------------
+
+  React browser
+       |
+       | Fetch + JSON + session cookie
+       v
+  Vite proxy / Nginx
+       |
+       v
+  FastAPI router ----> session and role checks
+       |
+       +--> read repository --------------------> PostgreSQL
+       |
+       +--> business service --> queries/models -> PostgreSQL
+
+The router handles HTTP. The service decides whether an action is allowed
+and owns its transaction. A repository holds useful database queries.
+A model describes stored rows. A schema validates request/response data.
+They solve different problems even when their fields look similar.
+
+There is one backend application and one database. "Modular monolith"
+means useful internal boundaries without separate network services.
+Cleanup is a separate command using the same services and database.
+It tidies records; it is not required for expired seats to become free.
+
+Where to find things:
+
+  HTTP routes/status codes       backend/app/api/
+  Validation                     backend/app/schemas/
+  Environment configuration      backend/app/core/config.py
+  Sessions/permissions           backend/app/core/security.py
+  Database tables/constraints     backend/app/models/entities.py
+  Schema history                 backend/alembic/versions/
+  Transaction boundaries         backend/app/services/
+  Seat locking                   backend/app/repositories/reservations.py
+  Search/filter/pagination        backend/app/repositories/catalog.py
+  Booking history queries        backend/app/repositories/bookings.py
+  SQL statistics                 backend/app/repositories/analytics.py
+  Typed browser requests         frontend/src/lib/api.ts
+  Shared account state           frontend/src/lib/auth.tsx
+  Page routes                    frontend/src/App.tsx
+  Seat selection/polling          frontend/src/pages/Seats.tsx
+  Timer/payment retry key         frontend/src/pages/Checkout.tsx
+
+docs/architecture.md contains GitHub-renderable architecture, ER and state
+diagrams, plus the exact database invariants. docs/design.md explains the
+tradeoffs. docs/verification.md records checks actually run.
+
+All dependencies and local workflows are free. GitHub-hosted checks are
+opt-in through repository variable ENABLE_HOSTED_CI=true because private
+repository runners can be billed beyond the account's allowance. Leave
+it unset for local-only checks. Before enabling it, verify the allowance
+and configure a budget that blocks paid overages. No paid hosting or API
+is needed to run TicketFlow.
+
+
+4. THE DATABASE AND ITS RULES
+-----------------------------
+
+An event is what you attend. A show is one scheduled performance at a
+venue. A seat is a physical position at that venue.
+
+The same physical seat can be free on Friday and sold on Saturday. That
+is why show_seats stores availability and price for a particular show.
+
+  users -> sessions
+  users -> holds -> hold_seats -> show_seats
+  users -> bookings -> booking_seats -> show_seats
+  holds -> payments
+  events -> shows <- venues -> seats
+
+show_seats is current inventory. hold_seats and booking_seats preserve
+historical associations and price snapshots. Cancellation sets released_at
+on booking-seat records instead of deleting them.
+
+The key index is:
+
+  UNIQUE (inventory_id) WHERE released_at IS NULL
+
+It allows historical sales of a seat but only one active sale. Other
+constraints enforce one inventory row per show/seat, one booking per hold
+and one payment result per user/idempotency-key pair.
+
+Composite foreign keys keep seat venues and hold/booking show IDs aligned.
+A check stops an inventory row pointing to both a hold and a booking.
+
+The service must still perform the whole transition correctly. Constraints
+are a final safety net, not a substitute for the business workflow.
+
+Amounts are integer paise: 45000 means 450 rupees. Backend totals do not
+use float. Timestamps are UTC; the browser displays local time. Discovery
+filters use UTC calendar dates, as documented next to that control.
+
+
+5. A RESERVATION, STEP BY STEP
+------------------------------
+
+Two customers want C3 and C4:
+
+  1. FastAPI validates the JSON and identifies the customer.
+  2. The service starts a database transaction.
+  3. It checks the show and takes a shared show lock, preventing an admin
+     from cancelling it in the middle of the reservation.
+  4. It selects inventory rows FOR UPDATE, ordered by inventory ID.
+  5. If another request owns a needed lock, this request waits.
+  6. After acquiring the locks, it reads the database's wall clock.
+  7. It checks every seat for a booking or unexpired active hold.
+  8. If one is unavailable, it raises 409 and rolls back everything.
+  9. Otherwise it creates one hold, snapshots prices, updates inventory
+     pointers and commits.
+
+The loser sees the winner's committed ownership when it gets the lock.
+It cannot overwrite it. At READ COMMITTED, PostgreSQL refreshes that
+locked row version after the conflicting transaction finishes.
+
+Why sort the locks?
+  Otherwise one request could hold C3 and wait for C4 while another holds
+  C4 and waits for C3. A consistent order removes this deadlock pattern.
+
+Why not just check before writing?
+  Both requests could read "available" before either writes. The check
+  and write must be part of one protected transaction.
+
+Why clock_timestamp() after the wait?
+  PostgreSQL's now() is fixed at transaction start. After a long wait it
+  may incorrectly describe an expired hold as still active.
+
+Why does authentication use another session?
+  A SELECT can implicitly begin a SQLAlchemy transaction. Closing the
+  short auth session lets the business service start its own transaction.
+
+Read the lock-order section in docs/architecture.md before adding another
+workflow that modifies seat ownership.
+
+
+6. EXPIRATION, CHECKOUT AND CANCELLATION
+---------------------------------------
+
+  active hold --deadline reached--> expired
+  active hold --successful payment--> confirmed hold + booking
+  active hold --failed payment--> active until original deadline
+  confirmed booking --eligible cancellation--> cancelled + refund
+
+An active row past its deadline is expired for business purposes, even
+before cleanup changes its status. Reservation may replace that expired
+inventory pointer. Cleanup only releases seats still pointing to the
+expired holds it is processing, so it cannot erase a replacement hold.
+
+Successful checkout creates the booking and seat history, updates current
+inventory and marks the hold confirmed in one transaction. Failed payment
+creates an attempt record with no booking.
+
+The client sends Idempotency-Key. The server serializes requests for the
+user/key with a PostgreSQL advisory transaction lock before looking up a
+payment. A matching retry returns the original result. A different hold
+or outcome using the same key returns 409.
+
+Imagine the server commits but its response is lost. Retrying the same
+key answers whether that attempt succeeded without creating another sale.
+The browser keeps the key after a network error. After a known failed
+result, another attempt uses a new key. A page reload does not preserve
+an in-flight key; hold state and booking history remain authoritative,
+and the backend still prevents a second booking for the hold.
+
+Cancellation closes two hours before the show. It locks the booking and
+inventory, releases all seats, records the full simulated refund and keeps
+the booking in history. Repeating cancellation does not refund twice.
+
+No real money moves. A real payment integration needs durable payment
+intents, gateway idempotency, verified webhooks and reconciliation. Never
+hold seat row locks while waiting for a slow external payment call.
+
+
+7. AUTHENTICATION AND PERMISSIONS
+---------------------------------
+
+Passwords use Argon2 hashing. Hashing verifies a password without keeping
+a recoverable copy. It is not encryption that the server can reverse.
+
+Login creates a random session token. The browser receives it in an
+HttpOnly, SameSite=Lax cookie; PostgreSQL stores its SHA-256 digest.
+HttpOnly stops JavaScript reading the cookie but still lets the browser
+attach it to requests. Logout removes the database session immediately.
+
+The signed-in response also contains a session-bound CSRF token. The Fetch
+wrapper sends it as X-CSRF-Token. Authenticated writes check it, and unsafe
+requests reject unexpected browser origins. CORS controls browser access;
+it does not replace authentication or CSRF checks.
+
+The backend checks roles. Hiding the dashboard link is just UI behaviour.
+Customers cannot create events or inspect another customer's booking.
+Requests for another customer's booking return 404.
+
+Public registration rejects extra fields, including role. Administrators
+are created through the local operator command in README.md. The demo
+seed explicitly creates known local credentials.
+
+
+8. THE REACT SIDE
+-----------------
+
+React Router maps URLs to pages. AuthProvider shares the account and CSRF
+token. The API wrapper includes cookies and converts server errors into
+readable messages. TypeScript checks how we use response shapes during
+development; Pydantic validates actual requests at runtime.
+
+Seats.tsx holds selected inventory IDs in browser state and polls every
+five seconds. It drops selected seats that have become unavailable.
+Selection is an intention. A successful hold is the server's promise.
+
+Checkout.tsx calculates remaining time from the server response and a
+monotonic browser clock. The countdown is feedback; server time decides
+whether payment is allowed.
+
+Booking history is filtered and paginated in SQL. Cancelled records stay
+visible. The admin UI uses the same typed API functions for forms and
+aggregate reports. The first management views are bounded to 100 events
+and the latest 100 shows.
+
+Styling uses Tailwind's Vite integration with named CSS components. The
+default posters are local typography and CSS shapes. An admin can supply
+an image URL. There are no AI calls or AI dependencies in this app.
+
+
+9. TESTS AND EXPERIMENTS
+-----------------------
+
+Read these under backend/tests/:
+  test_schema.py: migrations and role constraints.
+  test_auth_catalog.py: sessions, CSRF, permissions and discovery.
+  test_venues_shows.py: layouts, independent inventory and schedules.
+  test_reservations.py: 12-user contention, atomic holds and lazy expiry.
+  test_checkout.py: retries, failures, refunds and resale with history.
+  test_admin_reliability.py: aggregates, ownership, unique index, expiry
+    after a lock wait, opposite seat order, key reuse and history filters.
+
+Each concurrent task gets its own session. These tests use real PostgreSQL
+transactions. SQLite cannot prove PostgreSQL's locking behaviour.
+
+Tests clear application tables. Use a disposable database ending in _test.
+Never point TEST_DATABASE_URL at data you want to keep.
+
+  docker compose --profile test run --build --rm test
+
+Or from backend with TEST_DATABASE_URL set:
+  python -m pytest -q
+  python -m pytest tests/test_reservations.py -q
+
+From frontend:
+  pnpm test
+  pnpm build
+
+For a seeded running app, from the repo root with the Python environment:
+  python scripts/smoke.py
+
+The smoke test creates and cancels a demo booking through real HTTP.
+
+Experiments worth doing:
+
+  Two browsers, one seat
+    Use separate profiles and accounts. Choose the same seat and reserve
+    from both. One succeeds; the other sees a conflict or refresh.
+
+  Stop cleanup
+    Let a hold expire without the cleanup process. Reserve the same seats
+    again. Correctness should not depend on the loop being up.
+
+  Fail a payment
+    Submit Failed payment, then Successful payment before expiry. Inspect
+    payments: both attempts exist, but there is only one booking.
+
+  Repeat a confirmation
+    Resend the same key and body with an HTTP client. IDs stay the same.
+    Change outcome with that key and observe the 409 response.
+
+  Cancel and resell
+    Cancel, then buy those seats again. Old booking_seats rows have
+    released_at values. New active ones do not.
+
+  Bypass the UI
+    POST an event as a customer. It should return 403. Remove the CSRF
+    header from an authenticated write and observe its rejection too.
+
+  Explain a query
+    Run EXPLAIN locally on booking history. Look for the user_id index.
+    A leading-wildcard ILIKE search may not use the ordinary title index.
+    A trigram index is a possible next step if measurements justify it.
+
+
+10. INTERVIEW QUESTIONS
+-----------------------
+
+A concise introduction, once you can explain the code:
+
+  "TicketFlow is a React and FastAPI booking app. I focused on preventing
+  two users from buying the same seat. Each show has inventory; I lock
+  requested rows in a consistent order and create an all-or-nothing hold.
+  Checkout uses idempotency keys, and a partial unique index protects
+  active seat sales. I tested contention with PostgreSQL transactions."
+
+Be ready for these follow-ups:
+
+  Why not a Python lock?
+    It only coordinates one process. API workers need a shared authority.
+
+  Does async remove races?
+    No. It lets other work run during I/O. Locks and transactions still
+    protect shared data, and an AsyncSession is not shared across tasks.
+
+  Is a unique constraint enough?
+    It catches invalid states. The service still needs a protected group
+    check, atomic update and useful conflict handling.
+
+  What happens if the API crashes before commit?
+    PostgreSQL rolls back and releases locks. No partial booking remains.
+
+  What if it crashes after commit but before responding?
+    The original confirmation key retrieves the stored result.
+
+  Why keep inventory and historical associations?
+    One answers current availability; the others retain seat and price
+    history. The service updates them in the same transaction.
+
+  Why no Redis?
+    PostgreSQL owns the records and can coordinate this workload. There
+    is no demonstrated need for a second consistency problem.
+
+  How would it scale?
+    Hot shows cause contention. Measure lock waits, queries and connection
+    use before choosing admission control, caching or another design.
+    This repo does not claim an invented throughput benchmark.
+
+  What changes with real payments?
+    Durable intents, gateway keys, verified callbacks and reconciliation.
+    A success/failed flag is not an adequate real payment integration.
+
+  Which rules does the database enforce?
+    Name them precisely. The active-seat unique index is a database rule.
+    The cancellation cutoff and scheduling policy are service rules.
+
+
+11. DEVELOPMENT NOTES AND TROUBLESHOOTING
+-----------------------------------------
+
+After changing a model:
+  python -m alembic revision --autogenerate -m "Describe the change"
+  python -m alembic upgrade head
+  python -m alembic check
+
+Inspect generated migrations. Renames and data migrations need care.
+
+Formatting:
+  Frontend: pnpm format
+  Backend:  python -m ruff format app tests alembic
+
+Useful commands:
+  docker compose ps
+  docker compose logs -f api
+  docker compose logs cleanup
+  docker compose exec api python -m app.jobs.expire_holds --once
+
+"This origin is not allowed"
+  Match the browser scheme, host and port in ALLOWED_ORIGINS and restart
+  the API. localhost and 127.0.0.1 are different origins.
+
+"Refresh the page and try again"
+  The CSRF token may belong to an older session. Refresh or sign in again.
+  Manual clients need both the cookie and CSRF header.
+
+Login succeeds but the next request is anonymous
+  Check credentials: include, cookie settings and host consistency.
+  COOKIE_SECURE=true requires HTTPS; local HTTP uses false.
+
+Database connection refused
+  Check readiness, DATABASE_URL, port and credentials. Containers use host
+  db; a host terminal normally uses localhost.
+
+Tests refuse to start
+  Create a disposable database ending in _test. Set TEST_DATABASE_URL.
+  The suite will not silently fall back to SQLite.
+
+Layout/show edit returns 409
+  A show may already use the layout, or a reservation may have fixed its
+  time and prices. These are deliberate rules.
+
+An expired seat still has an old hold_id
+  Cleanup updates it later. Availability checks the deadline, so that
+  seat should already be reusable.
+
+pnpm complains about a build script
+  Use the documented pnpm version and frontend directory. The repository
+  explicitly permits esbuild in pnpm-workspace.yaml.
+
+
+12. SCOPE AND NEXT STEPS
+------------------------
+
+Payments/refunds are simulated. There is no email delivery, password
+recovery, email verification, MFA, ticket scanning or anti-abuse layer.
+The first admin management views are bounded; larger catalogues would
+need search and pagination there too.
+
+A venue represents one auditorium. Layouts and reserved-show details are
+protected instead of supporting complex seat moves and rescheduling.
+
+For public operation, add HTTPS, secure cookies, login throttling,
+monitoring, backups and account recovery, then design a proper payment
+lifecycle. Local correctness and an operated production service are
+different responsibilities.
+
+When you get stuck, follow one request end to end and write down what
+each layer knows. That exercise is more useful than memorising framework
+feature lists.
