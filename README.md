@@ -120,3 +120,9 @@ docs/                     Diagrams, decisions and test record
 ```
 
 Start with [LEARNING_GUIDE.txt](LEARNING_GUIDE.txt) if you are learning the stack. [Architecture](docs/architecture.md) covers the diagrams and invariants; [design notes](docs/design.md) explain the tradeoffs.
+
+## Prepared Windows installation
+
+The prepared Windows copy includes Python, Node, pnpm and PostgreSQL under `.local/`, plus the backend environment and frontend dependencies. Start it with `scripts/start-local.ps1`; stop it with `scripts/stop-local.ps1`. Both use project-local paths. Run frontend commands with `scripts/frontend.ps1 test` or `scripts/frontend.ps1 build`. `START_HERE.txt` contains the local run guide.
+
+The original chat workspace was moved into `.transfer-backup/` as a recovery copy. It is not used by the application. All active source, guides, screenshots, database files and tools are in this project directory. Local tools, data and the backup remain outside Git.

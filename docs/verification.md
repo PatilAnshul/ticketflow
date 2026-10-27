@@ -28,3 +28,5 @@ Final phase 8 verification from `E:\TicketFlow`:
 - The local start/stop scripts were exercised. They start the API, Vite, maintenance and PostgreSQL, then stop their recorded process trees while preserving data.
 
 The generator tests cover due-run persistence across sessions, two concurrent workers, capacity reopening after expiry, role checks, schedule validation, non-overlapping pop-up shows, optional manual expiry, retained booking history and expiry after rescheduling. Hosted jobs remained skipped by default; Docker execution remains unverified for the reason above.
+
+Follow-up transfer verification: Python's base runtime, Node and pnpm were copied into the E-drive project and the launcher was changed to use them directly. All 35 backend tests, six frontend tests, the production build and HTTP smoke test passed with those local runtimes. The original chat outputs and scratch files were moved into the ignored `.transfer-backup/` directory.

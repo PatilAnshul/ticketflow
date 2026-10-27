@@ -566,3 +566,20 @@ clear. Existing reservation restrictions still apply.
 
 The generator uses local templates and random choices. It is not an AI
 feature and needs no paid API, hosting service or extra infrastructure.
+
+
+COMPLETE E-DRIVE INSTALLATION
+------------------------------
+
+The prepared project is self-contained at E:\TicketFlow. Its Python, Node,
+pnpm and PostgreSQL runtimes are under .local. The backend environment is
+.venv, frontend dependencies are under frontend/node_modules, and the
+database is .local/pgdata. The start script uses these E-drive paths.
+
+All guides are here: START_HERE.txt, LEARNING_GUIDE.txt, README.md and docs/.
+The original C-drive chat outputs and scratch files were moved into
+.transfer-backup as a recovery copy. They are not runtime inputs.
+
+Use scripts/frontend.ps1 test or scripts/frontend.ps1 build to work with
+the included Node and pnpm tools. Use .venv/Scripts/python.exe -m pip for
+Python package management. No shared C-drive chat runtime is required.

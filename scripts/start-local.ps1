@@ -5,10 +5,7 @@ $pgControl = Join-Path $projectRoot '.local\postgres\bin\pg_ctl.exe'
 $pgData = Join-Path $projectRoot '.local\pgdata'
 $sessionFile = Join-Path $projectRoot '.local\processes.json'
 $viteScript = Join-Path $projectRoot 'frontend\node_modules\vite\bin\vite.js'
-$nodeCommand = Get-Command node -ErrorAction SilentlyContinue
-$nodeExecutable = if ($nodeCommand) { $nodeCommand.Source } else {
-    Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe'
-}
+$nodeExecutable = Join-Path $projectRoot '.local\node\node.exe'
 
 foreach ($requiredPath in @($pythonExecutable, $pgControl, $pgData, $nodeExecutable, $viteScript)) {
     if (-not (Test-Path -LiteralPath $requiredPath)) {
