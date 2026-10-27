@@ -1,0 +1,80 @@
+import secrets
+from datetime import timedelta
+from uuid import UUID
+
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError, not_found
+from app.models import Booking, BookingSeat, Hold, HoldSeat, Payment
+from app.repositories.reservations import lock_inventory
+from app.services.reservations import bookable_show
+
+
+def payment_result(payment: Payment, replayed: bool):
+    return {"id": payment.id, "outcome": payment.outcome, "booking_id": payment.booking_id,
+            "amount": payment.amount, "replayed": replayed}
+
+
+async def confirm(db: AsyncSession, user_id: UUID, hold_id: UUID, key: str, outcome: str):
+    async with db.begin():
+        # Serialize even the first request, before an idempotency record exists.
+        await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"{user_id}:{key}", 0))))
+        previous = await db.scalar(select(Payment).where(Payment.user_id == user_id,
+                                                         Payment.idempotency_key == key))
+        if previous:
+            if previous.hold_id != hold_id or previous.outcome != outcome:
+                raise AppError(409, "idempotency_mismatch", "This key was used for a different payment request.")
+            return payment_result(previous, True)
+        hold = await db.scalar(select(Hold).where(Hold.id == hold_id).with_for_update())
+        if not hold or hold.user_id != user_id:
+            raise not_found("Reservation")
+        await bookable_show(db, hold.show_id)
+        associations = (await db.scalars(select(HoldSeat).where(HoldSeat.hold_id == hold.id))).all()
+        seats = await lock_inventory(db, [seat.inventory_id for seat in associations])
+        now = await db.scalar(select(func.clock_timestamp()))
+        if hold.status != "active" or hold.expires_at <= now:
+            raise AppError(409, "hold_inactive", "This reservation is no longer active. Choose your seats again.")
+        if not seats or any(seat.hold_id != hold.id or seat.booking_id for seat in seats):
+            raise AppError(409, "hold_lost", "These seats are no longer reserved for this checkout.")
+        booking = None
+        if outcome == "success":
+            booking = Booking(user_id=user_id, show_id=hold.show_id, hold_id=hold.id,
+                              reference=f"TF-{secrets.token_hex(6).upper()}", total_amount=hold.total_amount)
+            db.add(booking)
+            await db.flush()
+            prices = {seat.inventory_id: seat.price for seat in associations}
+            for seat in seats:
+                seat.hold_id = None
+                seat.booking_id = booking.id
+                db.add(BookingSeat(booking_id=booking.id, inventory_id=seat.id,
+                                   show_id=hold.show_id, price=prices[seat.id]))
+            hold.status = "confirmed"
+        payment = Payment(user_id=user_id, hold_id=hold.id, idempotency_key=key, outcome=outcome,
+                          amount=hold.total_amount, booking_id=booking.id if booking else None)
+        db.add(payment)
+        await db.flush()
+        return payment_result(payment, False)
+
+
+async def cancel(db: AsyncSession, user_id: UUID, booking_id: UUID):
+    async with db.begin():
+        booking = await db.scalar(select(Booking).where(Booking.id == booking_id).with_for_update())
+        if not booking or booking.user_id != user_id:
+            raise not_found("Booking")
+        if booking.status == "cancelled":
+            return
+        show = await bookable_show(db, booking.show_id)
+        ids = (await db.scalars(select(BookingSeat.inventory_id).where(
+            BookingSeat.booking_id == booking.id, BookingSeat.released_at.is_(None)))).all()
+        seats = await lock_inventory(db, ids)
+        now = await db.scalar(select(func.clock_timestamp()))
+        if now > show.starts_at - timedelta(hours=2):
+            raise AppError(409, "cancellation_closed", "Cancellations close two hours before the show.")
+        for seat in seats:
+            seat.booking_id = None
+        await db.execute(update(BookingSeat).where(BookingSeat.booking_id == booking.id,
+                                                 BookingSeat.released_at.is_(None)).values(released_at=now))
+        booking.status = "cancelled"
+        booking.cancelled_at = now
+        booking.refund_amount = booking.total_amount
