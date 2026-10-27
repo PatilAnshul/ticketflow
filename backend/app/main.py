@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.api import auth, catalog
+from app.api import auth, bookings, catalog
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.session import engine
@@ -78,3 +78,4 @@ async def health():
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(catalog.router, prefix="/api")
+app.include_router(bookings.router, prefix="/api")
