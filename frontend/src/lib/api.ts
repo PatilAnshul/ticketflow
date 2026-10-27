@@ -1,4 +1,7 @@
 import type {
+  GeneratedEvent,
+  GeneratorInput,
+  GeneratorSettings,
   Account,
   Analytics,
   Booking,
@@ -78,6 +81,10 @@ export const api = {
   analytics: () => request<Analytics>('/admin/analytics'),
   adminEvents: () => request<Page<Event>>('/admin/events'),
   adminShows: () => request<Show[]>('/admin/shows'),
+  generator: () => request<GeneratorSettings>('/admin/generator'),
+  saveGenerator: (data: GeneratorInput) =>
+    request<GeneratorSettings>('/admin/generator', json('PUT', data)),
+  generateEvent: () => request<GeneratedEvent>('/admin/generator/generate', json('POST')),
   adminBookings: (page = 1) => request<Page<Booking>>(`/admin/bookings?page=${page}`),
   saveEvent: (data: EventInput, id?: string) =>
     request<Event>(id ? `/events/${id}` : '/events', json(id ? 'PUT' : 'POST', data)),

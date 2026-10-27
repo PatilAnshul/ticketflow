@@ -37,7 +37,7 @@ try {
     $processRecords += @{ id = $apiProcess.Id; started = $apiProcess.StartTime.ToUniversalTime().Ticks; executable = $apiProcess.Path }
     $webProcess = Start-Process -FilePath $nodeExecutable -ArgumentList @(('"' + $viteScript + '"'), '--host', '127.0.0.1', '--port', '5173', '--strictPort') -WorkingDirectory (Join-Path $projectRoot 'frontend') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $projectRoot '.local\web.log') -RedirectStandardError (Join-Path $projectRoot '.local\web-error.log')
     $processRecords += @{ id = $webProcess.Id; started = $webProcess.StartTime.ToUniversalTime().Ticks; executable = $webProcess.Path }
-    $cleanupProcess = Start-Process -FilePath $pythonExecutable -ArgumentList @('-m', 'app.jobs.expire_holds') -WorkingDirectory (Join-Path $projectRoot 'backend') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $projectRoot '.local\cleanup.log') -RedirectStandardError (Join-Path $projectRoot '.local\cleanup-error.log')
+    $cleanupProcess = Start-Process -FilePath $pythonExecutable -ArgumentList @('-m', 'app.jobs.maintenance') -WorkingDirectory (Join-Path $projectRoot 'backend') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $projectRoot '.local\cleanup.log') -RedirectStandardError (Join-Path $projectRoot '.local\cleanup-error.log')
     $processRecords += @{ id = $cleanupProcess.Id; started = $cleanupProcess.StartTime.ToUniversalTime().Ticks; executable = $cleanupProcess.Path }
     $processRecords | ConvertTo-Json | Set-Content -LiteralPath $sessionFile -Encoding utf8
 

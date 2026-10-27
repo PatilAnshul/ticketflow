@@ -2442,3 +2442,31 @@ td small {
     transition: none !important;
   }
 }
+.admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.generator-intro {
+  font-size: 0.9rem;
+  line-height: 1.8;
+  margin-bottom: 24px;
+}
+.generator-facts {
+  margin-top: 22px;
+}
+.generator-area form {
+  margin-top: 26px;
+}
+.generator-area .notice.success {
+  flex-wrap: wrap;
+}
+.generator-area .notice.success a {
+  margin-left: 5px;
+}
+.fresh-pick {
+  margin-left: 8px;
+  font-size: 0.62rem;
+  color: #a45a36;
+}

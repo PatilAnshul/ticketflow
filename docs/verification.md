@@ -16,3 +16,15 @@ The concurrency suite uses twelve separate customers contending for one seat, si
 Docker is unavailable on the local machine. The Compose YAML structure was parsed, but an actual container build/start has not been run here. The GitHub Actions workflow contains that check and is opt-in through `ENABLE_HOSTED_CI` to respect the free-only requirement. Hosted runner billing allowances were unavailable through the connected permissions, so no hosted jobs were started.
 
 These checks establish the tested behaviours. They are not load tests or performance benchmarks.
+
+Final phase 8 verification from `E:\TicketFlow`:
+
+- 35 backend tests passed against the E-drive PostgreSQL test database, including nine generator tests.
+- 6 frontend tests and the TypeScript/Vite production build passed from the E-drive copy.
+- Both migrations passed a downgrade-to-base/upgrade-to-head round trip and a drift check.
+- The updated HTTP smoke test passed through Vite's proxy.
+- Browser checks created a manual event with an expiry date, scheduled its show and price, generated a random event and enabled automatic additions. The maintenance log and dashboard counter verified a further automatic event without a manual request.
+- The generator panel was inspected at 390px, and discovery was inspected at 1280px. Both stayed within their viewport widths. Screenshots are in `docs/screenshots/`.
+- The local start/stop scripts were exercised. They start the API, Vite, maintenance and PostgreSQL, then stop their recorded process trees while preserving data.
+
+The generator tests cover due-run persistence across sessions, two concurrent workers, capacity reopening after expiry, role checks, schedule validation, non-overlapping pop-up shows, optional manual expiry, retained booking history and expiry after rescheduling. Hosted jobs remained skipped by default; Docker execution remains unverified for the reason above.

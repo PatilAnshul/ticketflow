@@ -18,6 +18,8 @@ async def save_event(db: AsyncSession, data: EventIn, user_id: UUID, event_id: U
             if await db.scalar(select(Show.id).where(Show.event_id == event_id).limit(1)):
                 raise AppError(409, "scheduled_duration", "Duration cannot change after shows are scheduled.")
         for key, value in data.model_dump().items():
+            if key == "expires_at" and event.is_generated:
+                continue
             setattr(event, key, str(value) if key == "image_url" else value)
         db.add(event)
         await db.flush()
@@ -60,9 +62,14 @@ async def update_venue(db: AsyncSession, venue_id: UUID, data: VenueUpdate | Lay
 async def save_show(db: AsyncSession, data: ShowIn, show_id: UUID | None = None):
     async with db.begin():
         venue = await db.get(Venue, data.venue_id, with_for_update=True)
-        event = await db.get(Event, data.event_id, with_for_update={"read": True})
+        event = await db.get(Event, data.event_id, with_for_update=True)
         if not venue or not event:
             raise not_found("Event or venue")
+        if event.is_generated and not show_id:
+            if await db.scalar(select(Show.id).where(Show.event_id == event.id).limit(1)):
+                raise AppError(
+                    409, "generated_show_exists", "A generated event has one show. Edit that show instead."
+                )
         now = await db.scalar(select(func.clock_timestamp()))
         if data.starts_at <= now:
             raise AppError(422, "past_show", "Schedule the show in the future.")
@@ -113,6 +120,8 @@ async def save_show(db: AsyncSession, data: ShowIn, show_id: UUID | None = None)
         else:
             show.starts_at = data.starts_at
             show.status = "scheduled"
+            if event.is_generated:
+                event.expires_at = data.starts_at + timedelta(minutes=event.duration_minutes)
             rows = (
                 await db.execute(
                     select(Inventory, Seat.section)

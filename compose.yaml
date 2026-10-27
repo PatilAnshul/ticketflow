@@ -50,7 +50,7 @@ services:
 
   cleanup:
     <<: *api
-    command: ["python", "-m", "app.jobs.expire_holds"]
+    command: ["python", "-m", "app.jobs.maintenance"]
     depends_on:
       migrate:
         condition: service_completed_successfully

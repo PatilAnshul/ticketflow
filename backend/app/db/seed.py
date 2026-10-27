@@ -12,6 +12,8 @@ from app.schemas.catalog import EventIn, SeatRowIn, ShowIn, VenueIn
 from app.services.catalog import create_venue, save_event, save_show
 from app.services.checkout import confirm
 from app.services.reservations import reserve
+from app.services.generator import configure, generator_tick
+from app.schemas.generator import GeneratorIn
 
 DEMO_PASSWORD = "TicketFlow-demo-2026"
 EVENTS = [
@@ -125,6 +127,11 @@ async def seed():
         await confirm(db, customer_id, hold, "demo-initial-booking", "success")
     print("Demo ready. Accounts: admin@ticketflow.dev and demo@ticketflow.dev")
     print("Demo password for both: TicketFlow-demo-2026")
+    async with SessionLocal() as db:
+        await configure(db, admin_id, GeneratorIn(enabled=True))
+    async with SessionLocal() as db:
+        await generator_tick(db)
+    print("The random event schedule is on. Manage it from Dashboard > Generator.")
 
 
 async def main():

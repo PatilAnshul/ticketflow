@@ -18,3 +18,4 @@ test-results/
 *.egg-info/
 *.tsbuildinfo
 .local/
+/START_HERE.txt

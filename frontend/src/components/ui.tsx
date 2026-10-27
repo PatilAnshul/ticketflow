@@ -76,6 +76,7 @@ export function EventCard({ event }: { event: Event }) {
         <span className={`category category-${event.category.toLowerCase()}`}>
           {event.category}
         </span>
+        {event.is_generated && <span className="fresh-pick">Fresh pick</span>}
         <h3>{event.title}</h3>
         <p>
           <CalendarDays size={14} />

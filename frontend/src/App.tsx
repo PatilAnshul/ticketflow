@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowUpRight, Menu, Ticket, X } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './lib/auth'
@@ -28,6 +28,10 @@ function Protected({ admin = false }: { admin?: boolean }) {
   return <Outlet />
 }
 function Layout() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
   const { user, logout, error } = useAuth()
   const [open, setOpen] = useState(false),
     [logoutError, setLogoutError] = useState('')

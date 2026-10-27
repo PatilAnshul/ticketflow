@@ -18,6 +18,7 @@ CONTENTS
  10. Interview questions
  11. Development notes and troubleshooting
  12. Scope and next steps
+ 13. Event creation, automatic additions and expiry
 
 
 1. RUNNING THE PROJECT
@@ -514,3 +515,54 @@ different responsibilities.
 When you get stuck, follow one request end to end and write down what
 each layer knows. That exercise is more useful than memorising framework
 feature lists.
+
+13. EVENT CREATION, AUTOMATIC ADDITIONS AND EXPIRY
+--------------------------------------------------
+
+Use Dashboard > Create event for a manual event. Add an optional local
+expiry date, then create its performance under Shows with a venue and
+prices. An event is the description; a show is the date you book.
+
+Dashboard > Generator has two paths:
+  Generate random event: add one event, one show and 40 priced seats now.
+  Add events automatically: save an interval, show lead time and live cap.
+
+Fresh installations start paused. The optional demo seed enables a
+five-minute schedule, uses a one-hour minimum lead time and caps live
+pop-ups at twelve. It also adds the first generated event. In the
+preconfigured E-drive copy, the schedule has been enabled from the UI.
+
+Run the worker with:
+  python -m app.jobs.maintenance
+
+The Compose cleanup service and local start script already launch it.
+The older expire_holds command still works for holds alone.
+
+A generated event expires at its show's end. Manual expiry is optional.
+The API filters expired events using database time, even when the worker
+is stopped. The worker later marks them unpublished. It does not delete
+bookings or payment history. Discovery refreshes every fifteen seconds.
+
+Read these new parts:
+  models/entities.py: Event expiry, managed venues, GeneratorSettings.
+  services/generator.py: template selection, capacity, due-run transaction.
+  jobs/maintenance.py: ten-second maintenance loop and error logging.
+  schemas/generator.py: validated settings and generated-result shapes.
+  frontend/src/components/GeneratorPanel.tsx: admin controls and status.
+  tests/test_generator.py: scheduling, expiry, worker races and history.
+
+The singleton settings row is the worker's shared coordination point.
+The worker locks it with SKIP LOCKED, checks whether a run is due, creates
+all event data and advances next_run_at in one transaction. A second
+worker cannot independently claim that same due run. The schedule survives
+restarts because it is stored in PostgreSQL. Missed runs do not cause a
+large catch-up burst: restart produces at most one due event.
+
+Generated venues are kept separate from curated venues. If a generated
+venue already has a show, the new one starts after it ends, with a
+fifteen-minute gap. Editing an unreserved generated show's date moves its
+listing expiry as well. Generated events have one show to keep that rule
+clear. Existing reservation restrictions still apply.
+
+The generator uses local templates and random choices. It is not an AI
+feature and needs no paid API, hosting service or extra infrastructure.

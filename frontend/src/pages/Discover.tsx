@@ -21,21 +21,33 @@ export default function Discover() {
   }, [])
   useEffect(() => {
     let alive = true
+    let inFlight = false
     setLoading(true)
     setError('')
-    api
-      .events(params)
-      .then((data) => {
-        if (alive) setEvents(data)
-      })
-      .catch((e) => {
-        if (alive) setError(message(e))
-      })
-      .finally(() => {
-        if (alive) setLoading(false)
-      })
+    const load = () => {
+      if (inFlight) return
+      inFlight = true
+      api
+        .events(params)
+        .then((data) => {
+          if (alive) {
+            setEvents(data)
+            setError('')
+          }
+        })
+        .catch((e) => {
+          if (alive) setError(message(e))
+        })
+        .finally(() => {
+          inFlight = false
+          if (alive) setLoading(false)
+        })
+    }
+    load()
+    const timer = setInterval(load, 15000)
     return () => {
       alive = false
+      clearInterval(timer)
     }
   }, [params])
   function filter(key: string, value: string) {
@@ -188,7 +200,9 @@ export default function Discover() {
               <X size={14} /> Clear filters
             </button>
           )}
-          <span className="result-count">{events?.total ?? '—'} events to explore</span>
+          <span className="result-count">
+            {events?.total ?? '—'} events · updates automatically
+          </span>
         </div>
         <ErrorMessage>{error}</ErrorMessage>
         {loading ? (

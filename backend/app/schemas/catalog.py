@@ -14,6 +14,7 @@ class EventIn(BaseModel):
     duration_minutes: int = Field(ge=1, le=1440)
     image_url: HttpUrl | Literal[""] = ""
     published: bool = True
+    expires_at: AwareDatetime | None = None
 
 
 class EventOut(BaseModel):
@@ -25,6 +26,8 @@ class EventOut(BaseModel):
     duration_minutes: int
     image_url: str
     published: bool
+    is_generated: bool = False
+    expires_at: datetime | None = None
     next_show: datetime | None = None
     min_price: int | None = None
 

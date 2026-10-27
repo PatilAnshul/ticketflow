@@ -10,7 +10,7 @@ from app.core.errors import not_found
 from app.core.security import Account, admin_user
 from app.db.session import get_db
 from app.models import Event, Venue
-from app.repositories.catalog import list_events, seat_availability, show_summaries
+from app.repositories.catalog import list_events, seat_availability, show_summaries, visible_event
 from app.schemas.catalog import (
     EventIn,
     EventOut,
@@ -47,8 +47,8 @@ async def events(
 
 @router.get("/events/{event_id}", response_model=EventOut)
 async def event(event_id: UUID, db: DB):
-    result = await db.get(Event, event_id)
-    if not result or not result.published:
+    result = await db.scalar(select(Event).where(Event.id == event_id, visible_event()))
+    if not result:
         raise not_found("Event")
     return result
 

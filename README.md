@@ -22,7 +22,7 @@ In PowerShell, use `Copy-Item .env.example .env` for the first command.
 
 The migration service finishes before the API and cleanup process start. The database uses a named volume; `docker compose down` stops the application while keeping its data.
 
-The optional seed adds six events, three venues, two accounts and an example booking. It skips if the demo admin already exists, preserving your changes. Both demo accounts use `TicketFlow-demo-2026`:
+The optional seed adds six curated events, three venues, two accounts and an example booking, then enables the local random-event schedule and adds its first pop-up. It skips if the demo admin already exists, preserving your changes. Both demo accounts use `TicketFlow-demo-2026`:
 
 | Account | Email |
 | --- | --- |
@@ -61,7 +61,17 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Vite serves the client on port 5173 and proxies `/api` to port 8000. Run `python -m app.jobs.expire_holds` in a third backend terminal for periodic cleanup, or add `--once` for a single pass. Reservation correctness does not depend on this process being up.
+Vite serves the client on port 5173 and proxies `/api` to port 8000. Run `python -m app.jobs.maintenance` in a third backend terminal for cleanup and scheduled random events, or add `--once` for a single pass. Hold and listing expiration remain correct even while this process is stopped.
+
+## Create events and keep discovery fresh
+
+Sign in as an administrator and choose **Dashboard → Create event**. Add its details and an optional listing expiry date, then schedule a show with a venue and prices under **Shows**.
+
+**Dashboard → Generator** can add a random event immediately or turn automatic additions on/off. Set the interval, minimum lead time before a show and the maximum live generated events. Each pop-up gets a show, 40 seats, section prices and an expiry matching the show's end. Shared pop-up venues are scheduled without overlaps. Discovery refreshes every 15 seconds.
+
+The schedule is stored in PostgreSQL, so a restart preserves it. Maintenance checks every 10 seconds and creates at most one event per due pass, without a burst of missed events after downtime. When the live-event limit is reached, it waits for capacity. Expired listings leave discovery immediately by database-time filtering; housekeeping archives them later. Bookings, payments and seat history remain available.
+
+New installations keep automatic generation off until enabled; the optional demo seed enables it. The generator uses local templates and randomness, with no AI or external API.
 
 ## Checks
 

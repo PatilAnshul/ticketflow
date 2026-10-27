@@ -11,6 +11,8 @@ from app.repositories.catalog import show_summaries
 from app.schemas.admin import AnalyticsOut
 from app.schemas.booking import BookingPage
 from app.schemas.catalog import ShowOut
+from app.schemas.generator import GeneratedOut, GeneratorIn, GeneratorOut
+from app.services.generator import configure, generate_now, get_generator
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -32,3 +34,18 @@ async def all_bookings(
 @router.get("/shows", response_model=list[ShowOut])
 async def all_shows(db: DB, account: Admin):
     return await show_summaries(db, include_hidden=True)
+
+
+@router.get("/generator", response_model=GeneratorOut)
+async def generator_settings(db: DB, account: Admin):
+    return await get_generator(db)
+
+
+@router.put("/generator", response_model=GeneratorOut)
+async def save_generator(data: GeneratorIn, db: DB, account: Admin):
+    return await configure(db, account.id, data)
+
+
+@router.post("/generator/generate", response_model=GeneratedOut, status_code=201)
+async def random_event(db: DB, account: Admin):
+    return await generate_now(db, account.id)

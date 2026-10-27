@@ -8,6 +8,12 @@ from app.models import Event, Hold, Inventory, Seat, Show, Venue
 from app.schemas.catalog import EventOut
 
 
+def visible_event():
+    return and_(
+        Event.published.is_(True), (Event.expires_at.is_(None)) | (Event.expires_at > func.clock_timestamp())
+    )
+
+
 async def list_events(
     db: AsyncSession,
     *,
@@ -21,7 +27,7 @@ async def list_events(
 ):
     query = select(Event)
     if not include_hidden:
-        query = query.where(Event.published.is_(True))
+        query = query.where(visible_event())
     if search:
         query = query.where(Event.title.ilike(f"%{search}%"))
     if category:
@@ -98,7 +104,7 @@ async def show_summaries(
         .group_by(Show.id, Event.title, Venue.id)
     )
     if not include_hidden:
-        query = query.where(Event.published.is_(True))
+        query = query.where(visible_event())
     if event_id:
         query = query.where(Show.event_id == event_id)
     if show_id:

@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { dateTime, message, money, seatNames } from '../lib/format'
 import { Empty, ErrorMessage, Loading, Success } from '../components/ui'
+import GeneratorPanel from '../components/GeneratorPanel'
 import {
   categories,
   type Analytics,
@@ -27,7 +28,7 @@ import {
   type Venue,
 } from '../types'
 
-type Tab = 'Overview' | 'Events' | 'Venues' | 'Shows' | 'Bookings'
+type Tab = 'Overview' | 'Events' | 'Venues' | 'Shows' | 'Bookings' | 'Generator'
 function localDate(value: string) {
   const d = new Date(value)
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
@@ -75,6 +76,10 @@ export default function Admin() {
     reload()
       .catch((e) => setError(message(e)))
       .finally(() => setLoading(false))
+    const timer = setInterval(() => {
+      void reload().catch((e) => setError(message(e)))
+    }, 15000)
+    return () => clearInterval(timer)
   }, [reload])
   async function action(work: () => Promise<unknown>, text: string) {
     setBusy(true)
@@ -100,6 +105,7 @@ export default function Admin() {
       duration_minutes: Number(f.get('duration')),
       image_url: String(f.get('image_url') || ''),
       published: f.get('published') === 'on',
+      expires_at: f.get('expires_at') ? new Date(String(f.get('expires_at'))).toISOString() : null,
     }
     void action(
       () => api.saveEvent(data, editEvent?.id),
@@ -161,12 +167,23 @@ export default function Admin() {
           <h1>The bigger picture.</h1>
           <p>A little organisation. A lot of great experiences.</p>
         </div>
-        <span className="pill">
-          <BarChart3 size={16} /> Administrator
-        </span>
+        <div className="admin-actions">
+          <button
+            className="btn primary small-btn"
+            onClick={() => {
+              setTab('Events')
+              setEditEvent(null)
+            }}
+          >
+            <Plus size={17} /> Create event
+          </button>
+          <span className="pill">
+            <BarChart3 size={16} /> Administrator
+          </span>
+        </div>
       </div>
       <div className="admin-tabs category-tabs">
-        {(['Overview', 'Events', 'Venues', 'Shows', 'Bookings'] as Tab[]).map((t) => (
+        {(['Overview', 'Events', 'Venues', 'Shows', 'Bookings', 'Generator'] as Tab[]).map((t) => (
           <button
             className={tab === t ? 'active' : ''}
             key={t}
@@ -314,6 +331,18 @@ export default function Admin() {
                       defaultValue={editEvent?.image_url}
                       placeholder="https://…"
                     />
+                  </label>
+                  <label>
+                    Listing expires at (optional, local time)
+                    <input
+                      name="expires_at"
+                      type="datetime-local"
+                      disabled={editEvent?.is_generated}
+                      defaultValue={editEvent?.expires_at ? localDate(editEvent.expires_at) : ''}
+                    />
+                    {editEvent?.is_generated && (
+                      <small>This pop-up expires automatically when its show ends.</small>
+                    )}
                   </label>
                   <label className="radio-label">
                     <input
@@ -549,6 +578,7 @@ export default function Admin() {
               </section>
             </div>
           )}
+          {tab === 'Generator' && <GeneratorPanel onChange={reload} />}
           {tab === 'Bookings' && (
             <section className="panel">
               <h2>Who’s coming?</h2>

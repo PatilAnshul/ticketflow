@@ -9,7 +9,7 @@ flowchart LR
     Services --> Queries
     Queries --> PG[(PostgreSQL)]
     Services --> PG
-    Cleanup[Cleanup command] --> Services
+    Cleanup[Maintenance / event generator] --> Services
     API --> Security[Session and role checks]
     Security --> PG
 ```
@@ -23,6 +23,7 @@ erDiagram
     USERS ||--o{ HOLDS : reserves
     USERS ||--o{ BOOKINGS : purchases
     USERS ||--o{ PAYMENTS : attempts
+    USERS ||--o| GENERATOR_SETTINGS : configures
     VENUES ||--|{ SEATS : contains
     VENUES ||--o{ SHOWS : hosts
     EVENTS ||--o{ SHOWS : schedules
@@ -86,3 +87,9 @@ The advisory lock is scoped to a hash of user ID and key. It serializes requests
 The stored hold ID and outcome form the request identity. Reusing a key for a different request returns 409. A matching retry returns the same payment and booking IDs, even if that booking was later cancelled. Separate keys for one hold serialize on the hold row; only the first success can confirm it.
 
 A real gateway needs a durable payment-intent lifecycle, external idempotency, verified webhooks and reconciliation. Database locks should be released before waiting for any gateway call.
+
+## Listing expiry and the generator
+
+Events have an optional UTC `expires_at` and a flag marking generated entries. Public discovery requires `published=true` and a future or absent expiry. Reservation enforces the same deadline; existing bookings and show links remain readable after expiry. Maintenance marks expired entries unpublished without deleting their history.
+
+`generator_settings` is a checked singleton with enablement, interval, lead time, capacity, next/last run timestamps, a generated counter and the configuring administrator. A transaction locks this row before creating an event, show and seat inventory. The next due timestamp commits with those rows. There is no dependency on a process-local scheduler clock, and two workers cannot claim one due run.

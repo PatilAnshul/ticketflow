@@ -53,12 +53,22 @@ async def test_active_seat_unique_index_rejects_duplicate_record(client, catalog
     async with SessionLocal() as db:
         original = await db.scalar(select(BookingSeat).limit(1))
         owner = await db.get(Booking, original.booking_id)
-        second_hold = Hold(user_id=owner.user_id, show_id=owner.show_id, status="confirmed",
-                           expires_at=datetime.now(UTC) + timedelta(minutes=5), total_amount=original.price)
+        second_hold = Hold(
+            user_id=owner.user_id,
+            show_id=owner.show_id,
+            status="confirmed",
+            expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            total_amount=original.price,
+        )
         db.add(second_hold)
         await db.flush()
-        second_booking = Booking(user_id=owner.user_id, show_id=owner.show_id, hold_id=second_hold.id,
-                                 reference="TF-DIRECT-CONFLICT", total_amount=original.price)
+        second_booking = Booking(
+            user_id=owner.user_id,
+            show_id=owner.show_id,
+            hold_id=second_hold.id,
+            reference="TF-DIRECT-CONFLICT",
+            total_amount=original.price,
+        )
         db.add(second_booking)
         await db.flush()
         # Bypass the service and try to sell the same seat to another booking.

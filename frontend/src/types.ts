@@ -15,6 +15,8 @@ export interface Event {
   duration_minutes: number
   image_url: string
   published: boolean
+  is_generated: boolean
+  expires_at: string | null
   next_show: string | null
   min_price: number | null
 }
@@ -25,6 +27,26 @@ export interface EventInput {
   duration_minutes: number
   image_url: string
   published: boolean
+  expires_at?: string | null
+}
+
+export interface GeneratorSettings {
+  enabled: boolean
+  interval_seconds: number
+  lead_minutes: number
+  max_upcoming: number
+  next_run_at: string | null
+  last_run_at: string | null
+  generated_count: number
+}
+export type GeneratorInput = Pick<
+  GeneratorSettings,
+  'enabled' | 'interval_seconds' | 'lead_minutes' | 'max_upcoming'
+>
+export interface GeneratedEvent {
+  event_id: string
+  show_id: string
+  expires_at: string
 }
 export interface Venue {
   id: string

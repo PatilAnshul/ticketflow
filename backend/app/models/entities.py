@@ -47,6 +47,7 @@ class Venue(Identity, Base):
     name: Mapped[str] = mapped_column(String(120))
     city: Mapped[str] = mapped_column(String(80), index=True)
     address: Mapped[str] = mapped_column(String(300))
+    is_generated: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 class Seat(Identity, Base):
@@ -72,6 +73,29 @@ class Event(Identity, Base):
     image_url: Mapped[str] = mapped_column(String(500), default="")
     published: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    is_generated: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), index=True
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class GeneratorSettings(Base):
+    __tablename__ = "generator_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="generator_singleton"),
+        CheckConstraint("interval_seconds BETWEEN 30 AND 86400", name="generator_interval"),
+        CheckConstraint("lead_minutes BETWEEN 1 AND 10080", name="generator_lead"),
+        CheckConstraint("max_upcoming BETWEEN 1 AND 50", name="generator_capacity"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    interval_seconds: Mapped[int] = mapped_column(Integer, default=300, server_default="300")
+    lead_minutes: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+    max_upcoming: Mapped[int] = mapped_column(Integer, default=12, server_default="12")
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    generated_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
 
 
 class Show(Identity, Base):

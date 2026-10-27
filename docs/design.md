@@ -40,3 +40,12 @@ This application uses simulated payments. It does not include email delivery, ac
 5. Simulated payment, idempotency and cancellation.
 6. React screens and API integration.
 7. Analytics, operational setup and end-to-end checks.
+8. Event creation shortcut, optional listing expiry and a persistent random-event schedule.
+
+## Automatic events
+
+The generator owns one settings row. A due worker locks it with `SKIP LOCKED`, creates the event/show/inventory and advances the deadline in the same transaction. Another worker either skips or observes the new deadline. Manual generation takes that same lock and respects the live-event cap.
+
+Generated venues are separate from curated venues. Creation locks the chosen venue and schedules after its last show, with a fifteen-minute gap. A generated listing expires at show end; editing its unreserved show recalculates that deadline. Generated events have one show to keep that rule unambiguous.
+
+Expiration uses SQL predicates on reads as well as periodic archival. Pausing the maintenance process therefore delays new events and housekeeping, but cannot keep an expired listing visible. Historical booking data is retained. The catalogue polls every fifteen seconds, which is enough for this local demonstration without a live push service.

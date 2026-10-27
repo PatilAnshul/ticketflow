@@ -25,7 +25,9 @@ async def reserve(db: AsyncSession, user_id: UUID, data: HoldIn) -> UUID:
     async with db.begin():
         show = await bookable_show(db, data.show_id)
         event = await db.get(Event, show.event_id)
-        if not event.published:
+        if not event.published or (
+            event.expires_at and event.expires_at <= await db.scalar(select(func.clock_timestamp()))
+        ):
             raise AppError(409, "event_unpublished", "This event is no longer taking reservations.")
         seats = await lock_inventory(db, data.seat_ids)
         if len(seats) != len(data.seat_ids) or any(seat.show_id != show.id for seat in seats):
