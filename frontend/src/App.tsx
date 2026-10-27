@@ -1,0 +1,30 @@
+import { useState } from 'react'
+import { ArrowUpRight, Menu, Ticket, X } from 'lucide-react'
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { useAuth } from './lib/auth'
+import { message } from './lib/format'
+import { ErrorMessage, Loading } from './components/ui'
+import Discover from './pages/Discover'
+import Auth from './pages/Auth'
+import EventDetails from './pages/EventDetails'
+import Seats from './pages/Seats'
+import Checkout from './pages/Checkout'
+import Bookings, { BookingDetails } from './pages/Bookings'
+import Profile from './pages/Profile'
+import Admin from './pages/Admin'
+
+function Protected({ admin = false }: { admin?: boolean }) {
+  const { user, loading } = useAuth(), location = useLocation()
+  if (loading) return <Loading />
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
+  if (admin && user.role !== 'admin') return <div className="page"><ErrorMessage>Administrator access is required.</ErrorMessage><Link to="/">Back to events</Link></div>
+  return <Outlet />
+}
+function Layout() {
+  const { user, logout, error } = useAuth()
+  const [open, setOpen] = useState(false), [logoutError, setLogoutError] = useState('')
+  return <><header className="site-header"><div className="header-inner"><Link className="brand" to="/"><span className="brand-icon"><Ticket size={22} /></span>ticketflow<span className="brand-period">.</span></Link><button className="menu-toggle icon-button" aria-label="Toggle navigation" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</button><nav className={open ? 'nav open' : 'nav'} onClick={() => setOpen(false)}><NavLink end to="/">Discover</NavLink>{user && <NavLink to="/bookings">My bookings</NavLink>}{user?.role === 'admin' && <NavLink to="/admin">Dashboard</NavLink>}<span className="nav-divider" />{user ? <><Link className="account-link" to="/profile"><span className="avatar">{user.name.charAt(0).toUpperCase()}</span>{user.name.split(' ')[0]}</Link><button className="text-button" onClick={() => logout().catch(e => setLogoutError(message(e)))}>Sign out</button></> : <><Link to="/login">Sign in</Link><Link className="btn dark small-btn" to="/register">Get started <ArrowUpRight size={16} /></Link></>}</nav></div></header><main className="site-main"><ErrorMessage>{error || logoutError}</ErrorMessage><Outlet /></main><footer className="site-footer"><div><Link className="brand" to="/">ticketflow<span className="brand-period">.</span></Link><p>For the moments you can’t put on pause.</p></div><div><span>Go make a memory. ↗</span><small>TicketFlow · A demo with simulated payments.</small></div></footer></>
+}
+export default function App() {
+  return <Routes><Route element={<Layout />}><Route path="/" element={<Discover />} /><Route path="/login" element={<Auth />} /><Route path="/register" element={<Auth register />} /><Route path="/events/:id" element={<EventDetails />} /><Route path="/shows/:id/seats" element={<Seats />} /><Route element={<Protected />}><Route path="/checkout/:id" element={<Checkout />} /><Route path="/bookings" element={<Bookings />} /><Route path="/bookings/:id" element={<BookingDetails />} /><Route path="/profile" element={<Profile />} /></Route><Route element={<Protected admin />}><Route path="/admin" element={<Admin />} /></Route><Route path="*" element={<div className="page state"><h1>This plan took a wrong turn.</h1><Link className="btn primary" to="/">Back to events</Link></div>} /></Route></Routes>
+}
