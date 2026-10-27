@@ -40,3 +40,11 @@ Twelve deletion/notification tests cover complete graph removal, customer dedupl
 Live browser verification created a temporary event and customer booking, inspected the admin confirmation panel, removed only that temporary event through the API and observed the customer's inbox update automatically. The notice showed the requested contact-admin message and apology. Mark-as-read changed the unread count from one to zero while retaining the notice. A screenshot is saved as `docs/screenshots/customer-cancellation-notice.jpg`.
 
 The development database migration and one maintenance pass were applied; expired events and legacy cancelled records were removed under the new policy. The updated application was restarted and left running. Hosted CI stays gated off; no paid service was introduced.
+
+## Administrator booking notification follow-up
+
+The reported cancellation was already stored in the admin buyer's inbox. The dashboard now refreshes that inbox immediately after event deletion and shows the full newest unread message in a dismissible alert. A newer read notice no longer obscures an older unread notice. Recipients still come from bookings and active holds, regardless of account role.
+
+50 backend tests passed, including three regressions for admin self-deletion, deletion by another admin and unread-only ordering. Six frontend tests and the TypeScript/Vite production build passed. No schema change was needed. The running admin dashboard was checked visually with its existing unread cancellation; the contact-admin message and apology were visible. Screenshot: `docs/screenshots/admin-customer-notice.jpg`.
+
+The project and updated guides remain together on E:. The application was left running, and hosted CI remains gated off.

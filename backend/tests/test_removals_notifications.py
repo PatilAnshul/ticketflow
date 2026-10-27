@@ -5,6 +5,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text, update
+from test_auth_catalog import client, register  # noqa: F401
+from test_checkout import make_hold, pay
+from test_venues_shows import catalog  # noqa: F401
 
 from app.core.errors import AppError
 from app.db.session import SessionLocal
@@ -13,9 +16,6 @@ from app.models import Booking, BookingSeat, Event, Hold, HoldSeat, Inventory, N
 from app.services.checkout import cancel, confirm
 from app.services.generator import expire_events
 from app.services.removals import purge_cancelled_bookings, remove_event
-from test_auth_catalog import client, register  # noqa: F401
-from test_checkout import make_hold, pay
-from test_venues_shows import catalog  # noqa: F401
 
 
 async def reserve_and_pay(client, catalog, indices=(0, 1)):
@@ -317,3 +317,58 @@ async def test_checkout_rejects_a_hold_after_the_event_expires(client, catalog):
     async with SessionLocal() as db:
         assert await db.scalar(select(func.count()).select_from(Booking)) == 0
         assert await db.scalar(select(func.count()).select_from(Payment)) == 0
+
+
+async def test_admin_customer_is_notified_when_deleting_own_booked_event(client, catalog):
+    account = (await client.get("/api/auth/me")).json()
+    assert account["role"] == "admin"
+    await reserve_and_pay(client, catalog, (0, 1))
+    await reserve_and_pay(client, catalog, (2, 3))
+    deleted = await client.delete(f"/api/events/{catalog['event']['id']}")
+    assert deleted.status_code == 200
+    assert deleted.json()["notified_customers"] == 1
+    notices = (await client.get("/api/notifications")).json()
+    assert notices["total"] == notices["unread_count"] == 1
+    assert notices["items"][0]["kind"] == "event_cancelled"
+    assert catalog["event"]["title"] in notices["items"][0]["message"]
+    assert (await client.get("/api/auth/me")).json()["role"] == "admin"
+
+
+async def test_admin_customer_is_notified_when_another_admin_deletes_event(client, catalog):
+    await reserve_and_pay(client, catalog)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as operator:
+        await register(operator, "second-admin@example.com", admin=True)
+        deleted = await operator.delete(f"/api/events/{catalog['event']['id']}")
+        assert deleted.status_code == 200
+        assert deleted.json()["notified_customers"] == 1
+        assert (await operator.get("/api/notifications")).json()["total"] == 0
+    notice = (await client.get("/api/notifications")).json()
+    assert notice["unread_count"] == 1
+    assert "contact the admin" in notice["items"][0]["message"]
+
+
+async def test_unread_filter_finds_older_notice_when_latest_is_read(client, catalog):
+    user = uuid.UUID((await client.get("/api/auth/me")).json()["id"])
+    async with SessionLocal.begin() as db:
+        older = Notification(
+            user_id=user,
+            kind="event_cancelled",
+            title="Unread cancellation",
+            message="A booking was affected.",
+            created_at=datetime.now(UTC) - timedelta(minutes=5),
+        )
+        newer = Notification(
+            user_id=user,
+            kind="event_expired",
+            title="Read expiry",
+            message="An event expired.",
+            read_at=datetime.now(UTC),
+        )
+        db.add_all([older, newer])
+        await db.flush()
+        unread_id = str(older.id)
+    filtered = (await client.get("/api/notifications?unread_only=true&page_size=1")).json()
+    assert filtered["total"] == filtered["unread_count"] == 1
+    assert filtered["items"][0]["id"] == unread_id
+    all_notices = (await client.get("/api/notifications?page_size=1")).json()
+    assert all_notices["total"] == 2 and all_notices["items"][0]["read_at"] is not None

@@ -102,3 +102,5 @@ The generator's checked singleton row stores interval, lead time, capacity, next
 ## Private notices
 
 `/api/notifications` paginates only the signed-in user's notices and returns the unread count. Individual/read-all acknowledgements require CSRF protection. Notices contain the event description in their message, not foreign keys to removed records. They retain the explanation after deletion. The client polls every ten seconds and displays a header badge and banner; there is no email or external messaging dependency.
+
+Recipients are selected by their booking/hold user IDs, independently of account role. Administrators acting as customers are included, even when cancelling their own event. The unread-only inbox query lets the header retrieve an unread notice even if a newer notice was already read. Actor-side deletion refreshes immediately; other incoming notices use the regular polling interval.

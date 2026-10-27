@@ -639,3 +639,20 @@ notice privacy, concurrent expiry workers, checkout/cancellation races,
 rollback after failure and safe cleanup of legacy cancelled bookings.
 The existing cancellation and generator tests now assert deletion rather
 than retained cancellation history.
+
+ADMINISTRATORS CAN ALSO BE CUSTOMERS
+
+Notification recipients come from booking and active-hold user IDs. The
+account role does not exclude a buyer: an admin who has tickets receives
+the notice even if that same admin performs the event deletion. An admin
+without a booking or active hold does not receive another user's notice.
+
+The dashboard refreshes notifications immediately after deletion. The
+provider requests the newest unread notice and shows a dismissible alert
+with its full text, rather than relying only on the polling badge. It
+keeps a set of announced IDs so the same alert does not reappear on each
+poll. Read and dismissed states are separate; dismissal hides the alert
+while the inbox notice remains unread until acknowledged.
+
+Regression tests cover self-deletion by an admin buyer, deletion by a
+different admin, and an older unread notice below a newer read notice.

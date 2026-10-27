@@ -35,7 +35,7 @@ function Layout() {
     window.scrollTo(0, 0)
   }, [pathname])
   const { user, logout, error } = useAuth()
-  const { unread } = useNotifications()
+  const { unread, latest, dismiss } = useNotifications()
   const [open, setOpen] = useState(false),
     [logoutError, setLogoutError] = useState('')
   return (
@@ -98,6 +98,21 @@ function Layout() {
           </nav>
         </div>
       </header>
+      {latest && pathname !== '/notifications' && (
+        <aside className="notification-toast" role="alert" aria-label="New booking notification">
+          <div>
+            <Bell size={19} />
+            <strong>{latest.title}</strong>
+            <button className="icon-button" aria-label="Dismiss notification" onClick={dismiss}>
+              <X size={17} />
+            </button>
+          </div>
+          <p>{latest.message}</p>
+          <Link to="/notifications" onClick={dismiss}>
+            View notifications →
+          </Link>
+        </aside>
+      )}
       <main className="site-main">
         <ErrorMessage>{error || logoutError}</ErrorMessage>
         {user && unread > 0 && pathname !== '/notifications' && (

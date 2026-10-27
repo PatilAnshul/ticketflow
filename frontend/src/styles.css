@@ -2592,3 +2592,47 @@ td small {
     align-items: start;
   }
 }
+
+.notification-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 80;
+  width: min(420px, calc(100vw - 36px));
+  padding: 20px;
+  background: #fffdf5;
+  border: 1px solid #dcc7ad;
+  border-left: 5px solid var(--orange);
+  border-radius: 12px;
+  box-shadow: 0 12px 38px #25292326;
+}
+.notification-toast > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.notification-toast > div > svg {
+  color: var(--orange);
+}
+.notification-toast > div > .icon-button {
+  margin-left: auto;
+}
+.notification-toast p {
+  font-size: 0.85rem;
+  line-height: 1.75;
+  margin: 12px 0;
+}
+.notification-toast > a {
+  color: #b64b29;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 640px) {
+  .notification-toast {
+    right: 18px;
+    bottom: 18px;
+    padding: 16px;
+  }
+}

@@ -15,6 +15,7 @@ import { api } from '../lib/api'
 import { dateTime, message, money, seatNames } from '../lib/format'
 import { Empty, ErrorMessage, Loading, Success } from '../components/ui'
 import GeneratorPanel from '../components/GeneratorPanel'
+import { useNotifications } from '../lib/notifications'
 import {
   categories,
   type Analytics,
@@ -44,6 +45,7 @@ function rowsFrom(text: string): SeatRow[] {
 }
 
 export default function Admin() {
+  const { refresh: refreshNotifications } = useNotifications()
   const [tab, setTab] = useState<Tab>('Overview')
   const [stats, setStats] = useState<Analytics | null>(null),
     [events, setEvents] = useState<Event[]>([]),
@@ -105,7 +107,7 @@ export default function Admin() {
       const result = await api.deleteEvent(deleteTarget.id)
       if (editEvent?.id === deleteTarget.id) setEditEvent(null)
       setDeleteTarget(null)
-      await reload()
+      await Promise.all([reload(), refreshNotifications().catch(() => {})])
       setSuccess(
         `${result.event_title} deleted. ${result.bookings_removed} bookings removed; ${result.notified_customers} customers notified.`,
       )

@@ -18,7 +18,11 @@ Customer = Annotated[Account, Depends(current_user)]
 
 @router.get("", response_model=NotificationPage)
 async def inbox(
-    db: DB, account: Customer, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)
+    db: DB,
+    account: Customer,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    unread_only: bool = False,
 ):
     total, unread = (
         await db.execute(
@@ -28,16 +32,25 @@ async def inbox(
             ).where(Notification.user_id == account.id)
         )
     ).one()
+    filters = [Notification.user_id == account.id]
+    if unread_only:
+        filters.append(Notification.read_at.is_(None))
     items = (
         await db.scalars(
             select(Notification)
-            .where(Notification.user_id == account.id)
+            .where(*filters)
             .order_by(Notification.created_at.desc(), Notification.id)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
     ).all()
-    return {"items": items, "total": total, "unread_count": unread, "page": page, "page_size": page_size}
+    return {
+        "items": items,
+        "total": unread if unread_only else total,
+        "unread_count": unread,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 @router.post("/read-all", status_code=204)

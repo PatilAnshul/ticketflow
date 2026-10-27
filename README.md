@@ -138,3 +138,5 @@ Events expire at their explicit expiry time or when their final scheduled show h
 **Notifications** has a private inbox, unread badge and mark-as-read controls. Notices keep their own message text and user ID, with no foreign key to a deleted event or booking. Booking screens and the inbox refresh every ten seconds; discovery and event detail refresh every fifteen seconds.
 
 Existing cancelled rows from the previous retention policy are removed by maintenance as well. Expired-event notices remain in the customer inbox after the corresponding records are gone. This deletion policy also removes historical payment totals; admin statistics describe records still in the database.
+
+Administrators who book tickets receive the same private cancellation notices as other buyers, including when they delete their own booked event. After an admin deletion, the inbox refreshes immediately and the newest unread notice appears as a dismissible on-screen alert. Notices from other users' actions still arrive through the ten-second refresh. Dismissing the alert does not mark the notice as read or remove it from the inbox.

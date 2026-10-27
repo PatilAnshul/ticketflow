@@ -82,8 +82,10 @@ export const api = {
   booking: (id: string) => request<Booking>(`/bookings/${id}`),
   cancel: (id: string) => request<CancellationReceipt>(`/bookings/${id}/cancel`, json('POST')),
   deleteEvent: (id: string) => request<EventRemoval>(`/events/${id}`, json('DELETE')),
-  notifications: (page = 1, size = 20) =>
-    request<NotificationPage>(`/notifications?page=${page}&page_size=${size}`),
+  notifications: (page = 1, size = 20, unreadOnly = false) =>
+    request<NotificationPage>(
+      `/notifications?page=${page}&page_size=${size}${unreadOnly ? '&unread_only=true' : ''}`,
+    ),
   readNotification: (id: string) => request<void>(`/notifications/${id}/read`, json('PATCH')),
   readAllNotifications: () => request<void>('/notifications/read-all', json('POST')),
   analytics: () => request<Analytics>('/admin/analytics'),
